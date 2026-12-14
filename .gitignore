@@ -1,0 +1,26 @@
+# Identitaeten und Schluessel
+identity
+identity.*
+identities/
+*.key
+*.pem
+
+# echte Einstellungen (Beispiele heissen *.example.*)
+config.py
+*.env
+!*.example.env
+
+# Laufzeitdaten
+storage/
+.reticulum/
+.nomadnetwork/
+*.db
+*.log
+nodes.json
+peers.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
