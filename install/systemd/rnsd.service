@@ -1,0 +1,25 @@
+# The one Reticulum daemon of this machine. It owns the "shared instance": the
+# radios and network links. All other programs connect to it as clients.
+[Unit]
+Description=Reticulum Network Stack Daemon (installed by jalasetu)
+After=network.target
+
+[Service]
+Type=simple
+User=jalasetu
+Group=jalasetu
+# dialout: access to USB serial radios such as an RNode.
+SupplementaryGroups=dialout
+Environment=HOME=/var/lib/jalasetu
+ExecStart=/opt/jalasetu/venv/bin/rnsd --config /etc/reticulum --service
+# systemd must not start dependent services before the shared instance accepts
+# connections. Otherwise a client can start first and take the radios itself.
+ExecStartPost=/bin/bash -c 'for i in $$(seq 1 120); do grep -q "@rns/default/rpc" /proc/net/unix && exit 0; sleep 1; done; exit 1'
+Restart=always
+RestartSec=5
+# A small board needs a while on the first start (identity and stamps).
+TimeoutStartSec=180
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

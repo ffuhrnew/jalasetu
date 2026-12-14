@@ -2,32 +2,32 @@
 
 ## 1. Installer
 
-- Installation auf einem frischen Debian bzw. Raspberry Pi OS ohne Handarbeit
-- eigener Systembenutzer, Programm unter `/opt`, Einstellungen unter `/etc`
-- vorhandenen `rnsd` mitbenutzen statt einen zweiten aufzusetzen
-- dessen Transport-Identity nie verändern (andere Clients hängen daran)
-- Start erst, wenn die Shared Instance offen ist
-- wiederholbar, mit Prüfschritt vorab und Rückweg
-- `taranda`-Altinstallationen: vorhandene Identitäten übernehmen
+- [x] works on a fresh Debian / Raspberry Pi OS without manual work
+- [x] own system user `jalasetu`, program in `/opt/jalasetu`, settings in `/etc/jalasetu`
+- [x] reuses an existing `rnsd` instead of starting a second one
+- [x] never changes its transport identity (other clients depend on it)
+- [x] dependent services start only when the shared instance is open
+- [x] repeatable, with a check step before
+- [ ] rollback after a failed update
+- [ ] take over identities of older `taranda` installations
 
 ## 2. Bridge
 
-- LXMF, Meshtastic und MeshCore
-- Code schrittweise übernehmen, frei von persönlichen Werten
-- Beispielkonfiguration statt echter Einstellungen
+- [ ] LXMF, Meshtastic and MeshCore
+- [ ] port the code step by step, free of personal values
+- [ ] example settings instead of real ones
 
-## 3. Web-Oberfläche
+## 3. Web interface
 
-- Status der Dienste, Funkgeräte und Verbindungen
-- Einstellungen ändern, ohne Dateien von Hand zu bearbeiten
-- Anmeldung, bevor etwas geändert werden kann
+- [ ] state of services, radios and links
+- [ ] change settings without editing files by hand
+- [ ] login before anything can be changed
 
-## Offen
+## Open
 
-- Name des Systembenutzers und der Verzeichnisse
-- unterstützte Funk-Hardware
-- Verhältnis zu Docker und virtuellen Maschinen
+- supported radio hardware
+- relation to Docker and virtual machines
 
-## Was nie ins Repository gehört
+## What never goes into this repository
 
-Identity-Dateien, Schlüssel, Passwörter, Kanalschlüssel, echte Adressen, Hashes und Allowlisten.
+Identity files, keys, passwords, channel keys, real addresses, hashes and allow lists.

@@ -1,31 +1,46 @@
 # Jālasetu · जालसेतु
 
-*A bridge between Reticulum/LXMF, Meshtastic and MeshCore, as an installable building kit. Early stage, nothing to install yet.*
+*A bridge between Reticulum/LXMF, Meshtastic and MeshCore, as an installable building kit.*
 
-**Jālasetu** heißt „Netzbrücke“ (*jāla* = Netz, *setu* = Brücke). Das Projekt verbindet Reticulum/LXMF, Meshtastic und MeshCore und soll sich als Baukasten auf einem frischen Rechner ohne Handarbeit installieren und über eine Web-Oberfläche verwalten lassen.
+**Jālasetu** means "net bridge" (*jāla* = net, *setu* = bridge). It is meant to be installed on a fresh machine without manual work and, later, to be managed through a web interface.
 
-> **Stand:** Gerüst. Hier liegt noch kein lauffähiger Code.
+> **Status:** early. The installer sets up the foundation (user, Python environment, Reticulum daemon). The bridge itself is not in this repository yet.
 
-## Aufbau
+## Design
 
 ```
-                 rnsd  (besitzt die Shared Instance)
+                 rnsd  (owns the shared instance)
                   |
      +------------+-------------+
      |                          |
- jalasetu-Bridge         weitere Programme
- LXMF <-> Meshtastic     (NomadNet, rnsh, samvada ...)
+ jalasetu bridge           other programs
+ LXMF <-> Meshtastic       (NomadNet, rnsh, samvada ...)
       <-> MeshCore
 ```
 
-- **Ein `rnsd` pro Rechner.** Alle anderen Programme hängen sich als Clients daran.
-- **Eigene Identität.** Die Bridge hat ihre eigene LXMF-Adresse.
-- **Neben samvada, nicht darin.** [samvada](https://github.com/ffuhrnew/samvada) kann auf demselben Rechner laufen, wird aber nicht vorausgesetzt.
+- **One `rnsd` per machine.** All other programs connect to it as clients. An existing one is reused.
+- **Own identity.** The bridge has its own LXMF address.
+- **Next to samvada, not inside it.** [samvada](https://github.com/ffuhrnew/samvada) can run on the same machine but is not required.
 
-Die Schritte stehen in [PLAN.md](PLAN.md).
+## Install
 
-## Dank und Lizenzen
+Debian or Raspberry Pi OS (Trixie, Python 3.11 or newer):
 
-Jālasetu baut auf [Reticulum](https://github.com/markqvist/Reticulum) und [LXMF](https://github.com/markqvist/LXMF) von Mark Qvist auf. Beide stehen unter der Reticulum License mit eigenen Nutzungsbedingungen. Die Python-Bibliotheken von [Meshtastic](https://github.com/meshtastic/python) (GPL-3.0) und [MeshCore](https://github.com/meshcore-dev/meshcore_py) (MIT) werden bei der Installation bezogen und nicht mitgeliefert.
+```bash
+git clone https://github.com/ffuhrnew/jalasetu
+cd jalasetu
+sudo ./install/install.sh check      # look only
+sudo ./install/install.sh install    # safe to run again
+```
 
-Jālasetu selbst steht unter der [GPL-3.0](LICENSE).
+To use a LoRa radio (RNode), enter it in `/etc/jalasetu/jalasetu.env` **before** the first start of Reticulum, or edit `/etc/reticulum/config` afterwards and run `sudo systemctl restart rnsd`.
+
+`sudo ./install/install.sh uninstall` removes program and service. Settings and identities are kept.
+
+The plan is in [PLAN.md](PLAN.md).
+
+## Thanks and licenses
+
+Jālasetu builds on [Reticulum](https://github.com/markqvist/Reticulum) and [LXMF](https://github.com/markqvist/LXMF) by Mark Qvist, both under the Reticulum License with its own terms of use. The Python libraries of [Meshtastic](https://github.com/meshtastic/python) (GPL-3.0) and [MeshCore](https://github.com/meshcore-dev/meshcore_py) (MIT) are downloaded during installation and not shipped here.
+
+Jālasetu itself is licensed under [GPL-3.0](LICENSE).

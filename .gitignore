@@ -1,16 +1,16 @@
-# Identitaeten und Schluessel
+# Identities and keys
 identity
 identity.*
 identities/
 *.key
 *.pem
 
-# echte Einstellungen (Beispiele heissen *.example.*)
+# real settings (examples are named *.example.*)
 config.py
 *.env
 !*.example.env
 
-# Laufzeitdaten
+# runtime data
 storage/
 .reticulum/
 .nomadnetwork/
