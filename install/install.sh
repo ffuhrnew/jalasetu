@@ -30,6 +30,7 @@ RETI=${JALASETU_RETICULUM:-/etc/reticulum}
 UNITDIR=${JALASETU_UNITDIR:-/etc/systemd/system}
 ENVF=$ETC/jalasetu.env
 UNIT=$UNITDIR/rnsd.service
+SERIAL=${JALASETU_SERIAL:-/dev/serial/by-id}
 MARK="installed by jalasetu"   # tells our own unit apart from somebody else's
 
 say()  { echo; echo "--- $* ---"; }
@@ -64,7 +65,59 @@ do_check() {
   esac
   [ -f "$RETI/config" ] && echo "Existing $RETI/config stays unchanged." || echo "$RETI/config will be created."
   say "USB serial devices (candidates for RNODE_PORT)"
-  ls /dev/serial/by-id/ 2>/dev/null || echo "none"
+  ls "$SERIAL" 2>/dev/null || echo "none"
+}
+
+# Ask for one number until it is inside the allowed range; result in $REPLY.
+ask_number() {  # text, lowest, highest
+  while true; do
+    read -r -p "$1 ($2-$3): " REPLY || die "No input."
+    [[ $REPLY =~ ^[0-9]{1,10}$ ]] && ((10#$REPLY >= $2 && 10#$REPLY <= $3)) && return
+    echo "Please enter a number in this range."
+  done
+}
+
+# The radio values have to be known BEFORE rnsd starts for the first time,
+# because the Reticulum config is created then and never rewritten afterwards.
+# So ask for them at the very beginning of 'install' (also so that nobody has
+# to wait through the long package step before the first question).
+# Nothing is asked without a terminal, when a config already exists, or when
+# the settings file already names a radio.
+ANSWERS=()
+ask_radio() {
+  [ -t 0 ] && [ ! -f "$RETI/config" ] || return 0
+  if [ -f "$ENVF" ] && grep -Eq '^RNODE_PORT="?[^"]' "$ENVF"; then return 0; fi
+  local devs=() d i n
+  for d in "$SERIAL"/*; do [ -e "$d" ] && devs+=("$d"); done
+  [ ${#devs[@]} -gt 0 ] || return 0
+
+  say "LoRa radio"
+  echo "Which of these devices is an RNode for Reticulum?"
+  echo "  0) none of them"
+  for i in "${!devs[@]}"; do echo "  $((i + 1))) ${devs[i]##*/}"; done
+  ask_number "Number" 0 ${#devs[@]}
+  n=$((10#$REPLY)); [ "$n" != 0 ] || return 0
+  ANSWERS+=("RNODE_PORT=${devs[n - 1]}")
+
+  echo
+  echo "Use the same values as the other LoRa nodes you want to reach, and only"
+  echo "values that are legal where you are."
+  ask_number "Frequency in Hz" 137000000 3000000000; ANSWERS+=("RNODE_FREQUENCY=$REPLY")
+  ask_number "Bandwidth in Hz" 7800 1625000;         ANSWERS+=("RNODE_BANDWIDTH=$REPLY")
+  ask_number "Spreading factor" 5 12;                ANSWERS+=("RNODE_SPREADINGFACTOR=$REPLY")
+  ask_number "Coding rate" 5 8;                      ANSWERS+=("RNODE_CODINGRATE=$REPLY")
+  ask_number "TX power in dBm" 0 37;                 ANSWERS+=("RNODE_TXPOWER=$REPLY")
+}
+
+# Put the answers into the settings file, so that there is one place that shows
+# what this machine was set up with.
+save_answers() {
+  local a k v
+  for a in "${ANSWERS[@]}"; do
+    k=${a%%=*}; v=${a#*=}
+    sed -i "s|^$k=.*|$k=\"$v\"|" "$ENVF"
+    grep -q "^$k=" "$ENVF" || echo "$k=\"$v\"" >> "$ENVF"
+  done
 }
 
 # Build a new Reticulum config from the settings file.
@@ -131,6 +184,7 @@ write_reticulum_config() {
 do_install() {
   local state; state=$(rnsd_state)
   [ "$state" != foreign-process ] || die "A Reticulum shared instance is already running without a service. Stop that program first."
+  [ "$state" = foreign-service ] || ask_radio
 
   say "1. Packages"
   apt-get update -q
@@ -153,6 +207,7 @@ do_install() {
   say "4. Settings"
   if [ -f "$ENVF" ]; then echo "kept: $ENVF"
   else install -m 640 -o root -g jalasetu "$SRC/jalasetu.example.env" "$ENVF"; echo "created: $ENVF"; fi
+  save_answers
 
   if [ "$state" = foreign-service ]; then
     say "5. Reticulum"

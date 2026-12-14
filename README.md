@@ -33,7 +33,7 @@ sudo ./install/install.sh check      # look only
 sudo ./install/install.sh install    # safe to run again
 ```
 
-To use a LoRa radio (RNode), enter it in `/etc/jalasetu/jalasetu.env` **before** the first start of Reticulum, or edit `/etc/reticulum/config` afterwards and run `sudo systemctl restart rnsd`.
+If an RNode is plugged in, `install` asks for it and for the radio values before it starts. Use the values of the other LoRa nodes you want to reach. Later changes go into `/etc/reticulum/config`, followed by `sudo systemctl restart rnsd`.
 
 `sudo ./install/install.sh uninstall` removes program and service. Settings and identities are kept.
 
