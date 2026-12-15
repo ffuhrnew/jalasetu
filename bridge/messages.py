@@ -2,7 +2,7 @@
 that these rules can be tested on any computer.
 
 A bridged message carries a tag that says where it came from, for example
-"[MESHTASTIC/channel/sender] hello". The tag format is the same as in the earlier
+"[MT/channel/sender] hello" (MC for MeshCore). The tag format is the same as in the earlier
 bridges this code comes from, so that several bridges on the same channel
 recognise each other's messages and do not pass them around for ever.
 """
@@ -11,12 +11,13 @@ import re
 import threading
 import time
 
-# [MESH/...] is the older spelling; other bridges still send it, so it stays recognised
-_TAG = r"\[(?:MESHTASTIC|MESH|MESHCORE)/[^/\]]+/[^\]]+\]\s*|\[RNS\]\s*|\[WEB\]\s*"
+# MT and MC are the short forms; MESH, MESHTASTIC and MESHCORE are older spellings that other
+# bridges still send, so they stay recognised
+_TAG = r"\[(?:MESHTASTIC|MESHCORE|MESH|MT|MC)/[^/\]]+/[^\]]+\]\s*|\[RNS\]\s*|\[WEB\]\s*"
 _LEADING_TAG = re.compile(rf"^(?:{_TAG})")
 # MeshCore puts the sender's node name in front of channel messages ("Name: text"),
-# so a relayed message arrives as "OtherBridge: [MESHTASTIC/...] text".
-_NAME_BEFORE_TAG = re.compile(r"^[^\[\]\n]{1,40}?: (?=\[(?:MESHTASTIC/|MESH/|MESHCORE/|RNS\]|WEB\]))")
+# so a relayed message arrives as "OtherBridge: [MT/...] text".
+_NAME_BEFORE_TAG = re.compile(r"^[^\[\]\n]{1,40}?: (?=\[(?:MESHTASTIC/|MESHCORE/|MESH/|MT/|MC/|RNS\]|WEB\]))")
 _PART_NUMBER = re.compile(r"^\(\d+/\d+\)\s*")
 
 

@@ -29,16 +29,17 @@ class Routing(unittest.TestCase):
     def test_goes_to_the_other_sides_only(self):
         self.router.route("meshtastic", "ch", "Anna", "hello")
         self.assertEqual(self.sent("meshtastic"), [])
-        self.assertEqual(self.sent("meshcore"), ["[MESHTASTIC/ch/Anna] hello"])
-        self.assertEqual(self.sent("lxmf"), ["[MESHTASTIC/ch/Anna] hello"])
+        self.assertEqual(self.sent("meshcore"), ["[MT/ch/Anna] hello"])
+        self.assertEqual(self.sent("lxmf"), ["[MT/ch/Anna] hello"])
 
     def test_echo_is_stopped_also_behind_a_meshcore_name(self):
         self.router.route("meshtastic", "ch", "Anna", "hello")
-        self.router.route("meshcore", "ch", "OtherBridge", "[MESHTASTIC/ch/Anna] hello")
-        self.router.route("lxmf", "", "x", "[MESHTASTIC/ch/Anna] hello")
+        self.router.route("meshcore", "ch", "OtherBridge", "[MT/ch/Anna] hello")
+        self.router.route("lxmf", "", "x", "[MT/ch/Anna] hello")
         self.assertEqual(self.sent("meshtastic"), [])
-        self.assertEqual(split_tags("Node: [MESH/a/b] hi"), (True, "hi"))   # the older spelling
-        self.assertEqual(split_tags("Node: [MESHTASTIC/a/b] hi"), (True, "hi"))
+        self.assertEqual(split_tags("Node: [MESH/a/b] hi"), (True, "hi"))   # older spellings are still recognised
+        for tag in ("MESHTASTIC", "MESHCORE", "MT", "MC"):
+            self.assertEqual(split_tags(f"Node: [{tag}/a/b] hi"), (True, "hi"))
 
     def test_a_person_may_repeat_himself(self):
         self.router.route("meshtastic", "ch", "Anna", "ok")

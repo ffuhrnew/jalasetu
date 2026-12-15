@@ -13,7 +13,7 @@ from messages import LoopGuard
 
 log = logging.getLogger("bridge")
 
-TAGS = {"meshtastic": "MESHTASTIC", "meshcore": "MESHCORE"}
+TAGS = {"meshtastic": "MT", "meshcore": "MC"}
 
 
 class Router:
