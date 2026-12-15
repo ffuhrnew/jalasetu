@@ -124,6 +124,12 @@ class LxmfLink:
                 log.warning("ignored message from %s (signature not verified)", sender)
                 RNS.Transport.request_path(message.source_hash)
                 return
+            if sender in self.settings.blocked:
+                log.info("ignored message from %s (blocked)", sender)
+                with self._lock:
+                    if self.peers.pop(sender, None) is not None:
+                        self._save_peers()
+                return
             if self.settings.allowed and sender not in allowed:
                 log.warning("ignored message from %s (not allowed)", sender)
                 return
@@ -153,7 +159,7 @@ class LxmfLink:
     # --- sending -------------------------------------------------------
     def send(self, text):
         with self._lock:
-            targets = set(self.peers) | self.settings.operators
+            targets = (set(self.peers) | self.settings.operators) - self.settings.blocked
         for address in targets:
             try:
                 identity = self._identity_of(address)

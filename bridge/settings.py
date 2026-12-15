@@ -71,6 +71,7 @@ class Settings:
         self.meshcore = parse_device(env.get("MESHCORE"), 5000)
         self.allowed = hash_list(env.get("LXMF_ALLOWED"))
         self.operators = hash_list(env.get("OPERATOR"))
+        self.blocked = hash_list(env.get("LXMF_BLOCKED")) - self.operators
         nodes = hash_list(env.get("PROPAGATION_NODE"))
         self.propagation_node = next(iter(nodes), None)
         self.reticulum_dir = env.get("RETICULUM_DIR") or "/etc/reticulum"

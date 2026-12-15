@@ -43,7 +43,7 @@ If an RNode is plugged in, `install` asks for it and for the radio values before
 
 In LXMF, write to the address of the bridge to subscribe (`/join` subscribes silently, `/leave` ends it). The address is in the log: `journalctl -u jalasetu`.
 
-Settings are in `/etc/jalasetu/jalasetu.env`; after a change run `sudo systemctl restart jalasetu`. By default **anybody** who reaches the bridge over Reticulum can use it; set `LXMF_ALLOWED` to restrict that. Everybody who writes to the bridge is subscribed; `MAX_SUBSCRIBERS` (default 50) caps that, and `SUBSCRIBER_DAYS` (default 30) drops those who have been silent for that long.
+Settings are in `/etc/jalasetu/jalasetu.env`; after a change run `sudo systemctl restart jalasetu`. By default **anybody** who reaches the bridge over Reticulum can use it; set `LXMF_ALLOWED` to restrict that, or `LXMF_BLOCKED` to shut out single addresses. Everybody who writes to the bridge is subscribed; `MAX_SUBSCRIBERS` (default 50) caps that, and `SUBSCRIBER_DAYS` (default 30) drops those who have been silent for that long.
 
 Only the bridge's own channel is passed on: the public channels and direct messages stay where they are. Long messages are split into at most 5 parts.
 
