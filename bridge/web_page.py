@@ -39,6 +39,13 @@ th { color:var(--muted); font-weight:500; font-size:12px; }
 .msg { padding:7px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
 .msg:last-child { border-bottom:0; }
 .meta { color:var(--muted); font-size:12px; margin-bottom:2px; }
+form { display:flex; flex-wrap:wrap; gap:8px; }
+input, select, button { font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line);
+                        border-radius:8px; padding:8px 10px; }
+input { flex:1 1 220px; min-width:0; }
+button { background:var(--accent); color:#fff; border-color:var(--accent); cursor:pointer; }
+button:disabled { opacity:.6; cursor:default; }
+#result { margin:8px 0 0; font-size:13px; }
 #err { color:var(--bad); }
 </style>
 </head>
@@ -48,6 +55,19 @@ th { color:var(--muted); font-weight:500; font-size:12px; }
   <span id="sub">loading ...</span> <span id="err"></span>
 </header>
 <main>
+  <section class="wide"><h2>Send a message</h2>
+    <form id="send" autocomplete="off">
+      <select id="target" aria-label="Where to">
+        <option value="all">All: Meshtastic, MeshCore, LXMF</option>
+        <option value="meshtastic">Meshtastic channel</option>
+        <option value="meshcore">MeshCore channel</option>
+        <option value="lxmf">LXMF subscribers</option>
+      </select>
+      <input id="text" maxlength="200" placeholder="Message ..." aria-label="Message" required>
+      <button id="go" type="submit">Send</button>
+    </form>
+    <div id="result" class="meta"></div>
+  </section>
   <section><h2>Radios</h2><div id="radios"></div></section>
   <section><h2>Reticulum</h2><div id="net"></div></section>
   <section><h2>LXMF</h2><div id="lxmf"></div></section>
@@ -144,7 +164,7 @@ function render(d) {
 
   const c = d.traffic.counts, cn = clear($("counts"));
   [["meshtastic", "from Meshtastic"], ["meshcore", "from MeshCore"], ["lxmf", "from LXMF"],
-   ["loops_stopped", "loops stopped"], ["dropped", "dropped (queue full)"]].forEach(p =>
+   ["web", "sent from this page"], ["loops_stopped", "loops stopped"], ["dropped", "dropped (queue full)"]].forEach(p =>
     cn.appendChild(row(p[1], c[p[0]] || 0)));
   cn.appendChild(row("Waiting in router", d.traffic.queued));
 
@@ -178,6 +198,23 @@ function render(d) {
   const v = clear($("versions"));
   Object.keys(d.versions).forEach(k => v.appendChild(row(k, d.versions[k])));
 }
+$("send").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const go = $("go"), out = $("result"), text = $("text").value;
+  go.disabled = true; out.textContent = "sending ...";
+  try {
+    const res = await fetch("/api/send", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target: $("target").value, text: text }) });
+    const d = await res.json();
+    if (!d.ok) throw new Error(d.error || ("HTTP " + res.status));
+    out.textContent = "queued: " + Object.keys(d.sent).map(k =>
+      k + (k === "lxmf" ? " (" + d.sent[k] + " recipients)" : "")).join(", ");
+    $("text").value = "";
+    refresh();
+  } catch (e) {
+    out.textContent = "not sent: " + e.message;
+  } finally { go.disabled = false; }
+});
 let failures = 0;
 async function refresh() {
   try {

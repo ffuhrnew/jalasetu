@@ -187,6 +187,7 @@ class LxmfLink:
                 self.router.handle_outbound(message)
             except Exception as error:
                 log.error("sending to %s failed: %s", address, error)
+        return len(targets)
 
     def _use_propagation(self, message):
         """Recipient offline: leave the message at the propagation node."""

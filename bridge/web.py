@@ -1,16 +1,18 @@
-"""The web page of the bridge: read only, behind a password.
+"""The web page of the bridge, behind a password.
 
-It shows what is going on; nothing can be changed or sent from it. The
-password is checked with HTTP Basic authentication, so every browser asks for
+It shows what is going on and has one form to send a message to the channels of
+the bridge. Nothing else can be changed from it. The password is checked with HTTP Basic authentication, so every browser asks for
 it without any script. Note that Basic sends it unencrypted: use the page in
 your own network, not across the internet.
 """
 import base64
+import collections
 import hmac
 import json
 import logging
 import threading
 import time
+from urllib.parse import urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from web_page import PAGE
@@ -39,7 +41,41 @@ def password_ok(header, password):
     return hmac.compare_digest(given.encode("utf-8"), password.encode("utf-8"))
 
 
-def make_handler(snapshot, password):
+MAX_TEXT = 200      # characters of one message from the page
+MAX_BODY = 2048     # bytes of a request
+SEND_LIMIT = (10, 60)   # at most 10 messages per 60 seconds: airtime is shared and limited
+TARGETS = ("meshtastic", "meshcore", "lxmf", "all")
+
+
+class Limiter:
+    """Allow at most `count` events per `seconds`."""
+
+    def __init__(self, count, seconds, clock=time.monotonic):
+        self._count, self._seconds, self._clock = count, seconds, clock
+        self._events = collections.deque()
+        self._lock = threading.Lock()
+
+    def allow(self):
+        now = self._clock()
+        with self._lock:
+            while self._events and now - self._events[0] > self._seconds:
+                self._events.popleft()
+            if len(self._events) >= self._count:
+                return False
+            self._events.append(now)
+            return True
+
+
+def same_origin(headers):
+    """A browser adds 'Origin' to requests sent by scripts. If it is there it must be this page;
+    otherwise another website could send in the name of a logged-in browser."""
+    origin = headers.get("Origin")
+    return origin is None or urlsplit(origin).netloc == headers.get("Host")
+
+
+def make_handler(snapshot, password, send=None):
+    limiter = Limiter(*SEND_LIMIT)
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "jalasetu"
         timeout = 10  # a client that stalls must not hold a thread for ever
@@ -72,14 +108,48 @@ def make_handler(snapshot, password):
                     return self._send(500, "error")
             self._send(404, "Not found")
 
+        def do_POST(self):
+            if not password_ok(self.headers.get("Authorization"), password):
+                time.sleep(1)
+                return self._send(401, "Password needed", extra=[("WWW-Authenticate", 'Basic realm="jalasetu"')])
+            if self.path.split("?", 1)[0] != "/api/send" or send is None:
+                return self._send(404, "Not found")
+            # JSON from a script only: a plain form from another website cannot send this
+            if not same_origin(self.headers) or \
+                    (self.headers.get("Content-Type") or "").split(";")[0].strip() != "application/json":
+                return self._send(403, "not allowed")
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                if not 0 < length <= MAX_BODY:
+                    raise ValueError("size")
+                body = json.loads(self.rfile.read(length))
+                target, text = body["target"], " ".join(str(body["text"]).split())
+                if target not in TARGETS or not 0 < len(text) <= MAX_TEXT:
+                    raise ValueError("values")
+            except (ValueError, KeyError, TypeError):
+                return self._reply(400, {"ok": False, "error": f"target one of {', '.join(TARGETS)}; "
+                                                              f"text 1-{MAX_TEXT} characters"})
+            if not limiter.allow():
+                return self._reply(429, {"ok": False, "error": "too many messages, wait a minute"})
+            try:
+                self._reply(200, {"ok": True, "sent": send(target, text)})
+            except ValueError as error:
+                self._reply(400, {"ok": False, "error": str(error)})
+            except Exception:
+                log.exception("could not send")
+                self._reply(500, {"ok": False, "error": "error"})
+
+        def _reply(self, code, data):
+            self._send(code, json.dumps(data), "application/json")
+
     return Handler
 
 
 class WebServer:
-    def __init__(self, snapshot, host, port, password):
+    def __init__(self, snapshot, host, port, password, send=None):
         class Server(ThreadingHTTPServer):
             daemon_threads = True
-        self._server = Server((host, port), make_handler(snapshot, password))
+        self._server = Server((host, port), make_handler(snapshot, password, send))
         self._host, self._port = host, port
 
     def start(self):
@@ -88,3 +158,4 @@ class WebServer:
 
     def stop(self):
         self._server.shutdown()
+        self._server.server_close()

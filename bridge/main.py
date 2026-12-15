@@ -23,7 +23,7 @@ def start_web(settings, router, radios, lxmf):
         from status import Status
         from web import WebServer
         WebServer(Status(settings, router, radios, lxmf).snapshot, settings.web_bind,
-                  settings.web_port, settings.web_password).start()
+                  settings.web_port, settings.web_password, router.send_web).start()
     except Exception as error:
         log.error("web page not started: %s", error)
 

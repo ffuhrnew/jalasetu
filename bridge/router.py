@@ -37,6 +37,25 @@ class Router:
             self.counts["dropped"] += 1
             log.warning("too many messages, dropped one from %s", source)
 
+    def send_web(self, target, text):
+        """A message typed on the web page. target: a side's name or "all".
+        Returns {side: True (queued) or the number of LXMF recipients}."""
+        names = list(self.sides) if target == "all" else [target]
+        missing = [name for name in names if name not in self.sides]
+        if missing or not names:
+            raise ValueError(f"{', '.join(missing) or target} is not set up on this bridge")
+        outgoing = f"[WEB] {text}"
+        result = {}
+        for name in names:
+            sent = self.sides[name].send(outgoing)
+            result[name] = True if sent is None else sent
+        self.counts["web"] += 1
+        with self._lock:
+            self._history.append({"time": int(time.time()), "from": "web", "channel": "",
+                                  "sender": "web page", "text": text[:300], "to": names})
+        log.info("from web: %s", text[:80])
+        return result
+
     def recent(self):
         with self._lock:
             return list(self._history)

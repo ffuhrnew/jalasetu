@@ -46,6 +46,11 @@ class Routing(unittest.TestCase):
 
 
 class Splitting(unittest.TestCase):
+    def test_web_tag_is_recognised_as_relayed(self):
+        had_tag, core = split_tags("Name: [WEB] hello")
+        self.assertTrue(had_tag)
+        self.assertEqual(core, "hello")
+
     def test_short_stays(self):
         self.assertEqual(split_message("hi", 130), ["hi"])
 

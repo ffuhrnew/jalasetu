@@ -11,11 +11,11 @@ import re
 import threading
 import time
 
-_TAG = r"\[(?:MESH|MESHCORE)/[^/\]]+/[^\]]+\]\s*|\[RNS\]\s*"
+_TAG = r"\[(?:MESH|MESHCORE)/[^/\]]+/[^\]]+\]\s*|\[RNS\]\s*|\[WEB\]\s*"
 _LEADING_TAG = re.compile(rf"^(?:{_TAG})")
 # MeshCore puts the sender's node name in front of channel messages ("Name: text"),
 # so a relayed message arrives as "OtherBridge: [MESH/...] text".
-_NAME_BEFORE_TAG = re.compile(r"^[^\[\]\n]{1,40}?: (?=\[(?:MESH/|MESHCORE/|RNS\]))")
+_NAME_BEFORE_TAG = re.compile(r"^[^\[\]\n]{1,40}?: (?=\[(?:MESH/|MESHCORE/|RNS\]|WEB\]))")
 _PART_NUMBER = re.compile(r"^\(\d+/\d+\)\s*")
 
 

@@ -5,6 +5,7 @@ import os
 import sys
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "bridge"))
@@ -29,7 +30,7 @@ class FakeRadio(Radio):
 
 class FakeLxmf:
     def send(self, text):
-        pass
+        return 0   # the number of recipients
 
     def info(self):
         return {"address": "a" * 32, "name": "t", "subscribers": [], "operators": 0, "blocked": 0,
@@ -43,7 +44,7 @@ class WebTest(unittest.TestCase):
         radio.channel_name = "jalasetu"
         self.router.sides = {"meshtastic": radio, "lxmf": FakeLxmf()}
         self.status = Status(Settings(env={}), self.router, [radio], FakeLxmf())
-        self.server = WebServer(self.status.snapshot, "127.0.0.1", 0, "secret")
+        self.server = WebServer(self.status.snapshot, "127.0.0.1", 0, "secret", self.router.send_web)
         self.server.start()
         self.base = f"http://127.0.0.1:{self.server._server.server_address[1]}"
 
@@ -59,6 +60,53 @@ class WebTest(unittest.TestCase):
                 return response.status, response.read().decode()
         except urllib.error.HTTPError as error:
             return error.code, ""
+
+    def post(self, data, password="secret", kind="application/json", origin=None):
+        body = data if isinstance(data, bytes) else json.dumps(data).encode()
+        request = urllib.request.Request(self.base + "/api/send", data=body, method="POST")
+        request.add_header("Content-Type", kind)
+        if password is not None:
+            request.add_header("Authorization", "Basic " + base64.b64encode(f"x:{password}".encode()).decode())
+        if origin:
+            request.add_header("Origin", origin)
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            raw = error.read()
+            return error.code, (json.loads(raw) if raw[:1] == b"{" else None)
+
+    def test_send_needs_password(self):
+        self.assertEqual(self.post({"target": "all", "text": "hi"}, password=None)[0], 401)
+        self.assertEqual(self.post({"target": "all", "text": "hi"}, password="wrong")[0], 401)
+
+    def test_send_to_all_sides(self):
+        code, answer = self.post({"target": "all", "text": "  hello   there \n"})
+        self.assertEqual(code, 200)
+        self.assertEqual(answer["sent"], {"meshtastic": True, "lxmf": 0})
+        newest = self.router.recent()[-1]
+        self.assertEqual((newest["from"], newest["text"]), ("web", "hello there"))
+        self.assertEqual(self.router.sides["meshtastic"]._queue.get_nowait(), "[WEB] hello there")
+
+    def test_send_refuses_bad_requests(self):
+        self.assertEqual(self.post({"target": "meshcore", "text": "x"})[0], 400)   # not set up here
+        self.assertEqual(self.post({"target": "nowhere", "text": "x"})[0], 400)
+        self.assertEqual(self.post({"target": "all", "text": "x" * 201})[0], 400)
+        self.assertEqual(self.post({"target": "all", "text": "   "})[0], 400)
+        self.assertEqual(self.post(b"not json")[0], 400)
+
+    def test_send_refuses_other_websites(self):
+        data = {"target": "all", "text": "x"}
+        self.assertEqual(self.post(data, kind="application/x-www-form-urlencoded")[0], 403)
+        self.assertEqual(self.post(data, origin="http://evil.example")[0], 403)
+        host = self.base.split("//")[1]
+        self.assertEqual(self.post(data, origin=self.base)[0], 200)
+        self.assertEqual(host, urllib.parse.urlsplit(self.base).netloc)
+
+    def test_send_is_limited(self):
+        codes = [self.post({"target": "all", "text": str(i)})[0] for i in range(12)]
+        self.assertEqual(codes[:10], [200] * 10)
+        self.assertEqual(codes[10:], [429, 429])
 
     def test_password_is_required(self):
         self.assertEqual(self.get("/")[0], 401)
