@@ -71,6 +71,7 @@ do_check() {
   say "Bridge"
   echo "Meshtastic: $(setting MESHTASTIC | grep . || echo "not set")"
   echo "MeshCore:   $(setting MESHCORE | grep . || echo "not set")"
+  echo "Web page:   port $(setting WEB_PORT | grep . || echo 8090)$([ -n "$(setting WEB_PASSWORD)" ] || echo ", password will be created")"
   say "USB serial devices (candidates for RNODE_PORT)"
   ls "$SERIAL" 2>/dev/null || echo "none"
 }
@@ -309,6 +310,9 @@ do_install() {
   say "4. Settings"
   if [ -f "$ENVF" ]; then echo "kept: $ENVF"
   else install -m 640 -o root -g jalasetu "$SRC/jalasetu.example.env" "$ENVF"; echo "created: $ENVF"; fi
+  # the web page needs a password; make one the first time
+  [ -n "$(setting WEB_PASSWORD)" ] ||
+    ANSWERS+=("WEB_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_urlsafe(12))')")
   save_answers
 
   setup_rnsd "$state"
@@ -328,6 +332,10 @@ do_install() {
   runuser -u jalasetu -- "$OPT/venv/bin/rnstatus" --config "$RETI"
   echo
   echo "Done. Settings: $ENVF   Reticulum: $RETI/config"
+  local port; port=$(setting WEB_PORT | grep . || echo 8090)
+  if [ "$port" != 0 ]; then
+    echo "Web page: http://$(hostname -I | awk '{print $1}'):$port   (any user name, password: $(setting WEB_PASSWORD))"
+  fi
 }
 
 do_channels() {

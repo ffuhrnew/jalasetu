@@ -3,9 +3,11 @@
 Messages arrive on threads of the radio libraries. They are put into one queue
 and handled here one after another, which keeps their order.
 """
+import collections
 import logging
 import queue
 import threading
+import time
 
 from messages import LoopGuard
 
@@ -19,6 +21,10 @@ class Router:
         self.guard = LoopGuard()
         self.sides = {}  # "meshtastic" / "meshcore" / "lxmf" -> object with send()
         self._queue = queue.Queue(maxsize=200)
+        # what the web page shows: the last messages and some counters
+        self._history = collections.deque(maxlen=100)
+        self.counts = collections.Counter()
+        self._lock = threading.Lock()
         self._thread = threading.Thread(target=self._loop, daemon=True, name="router")
 
     def start(self):
@@ -28,19 +34,31 @@ class Router:
         try:
             self._queue.put_nowait((source, channel, sender, text))
         except queue.Full:
+            self.counts["dropped"] += 1
             log.warning("too many messages, dropped one from %s", source)
+
+    def recent(self):
+        with self._lock:
+            return list(self._history)
 
     def route(self, source, channel, sender, text):
         if source == "lxmf":
             outgoing = f"[RNS] {text}"
             # an LXMF text may already carry tags (another bridge forwarding)
             if self.guard.is_echo(text):
+                self.counts["loops_stopped"] += 1
                 return log.info("loop stopped (from %s): %s", source, text[:60])
         else:
             if self.guard.is_echo(text):
+                self.counts["loops_stopped"] += 1
                 return log.info("loop stopped (from %s): %s", source, text[:60])
             outgoing = f"[{TAGS[source]}/{channel}/{sender}] {text}"
         log.info("from %s: %s", source, text[:80])
+        self.counts[source] += 1
+        with self._lock:
+            self._history.append({"time": int(time.time()), "from": source, "channel": channel,
+                                  "sender": sender[:8] if source == "lxmf" else sender,
+                                  "text": text[:300], "to": [n for n in self.sides if n != source]})
         for name, side in self.sides.items():
             if name != source:
                 side.send(outgoing)

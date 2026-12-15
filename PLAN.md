@@ -16,13 +16,13 @@
 - [x] LXMF, Meshtastic and MeshCore
 - [x] port the code step by step, free of personal values
 - [x] example settings instead of real ones
-- [ ] test with real radios
+- [x] test with real radios
 - [ ] text commands (wiki and web lookup, e-mail) of the earlier bridges
 - [ ] work with an rnsd that belongs to another user
 
 ## 3. Web interface
 
-- [ ] state of services, radios and links
+- [x] state of services, radios and links (read only, with a password)
 - [ ] change settings without editing files by hand
 - [ ] login before anything can be changed
 

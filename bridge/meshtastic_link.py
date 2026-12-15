@@ -83,6 +83,23 @@ class MeshtasticLink(Radio):
             raise
         return True
 
+    def connected(self):
+        return self._iface is not None and not self._lost.is_set()
+
+    def info(self):
+        data = super().info()
+        nodes = []
+        try:
+            for node in list((getattr(self._iface, "nodes", None) or {}).values()):
+                user = node.get("user") or {}
+                nodes.append({"id": user.get("id", ""), "short": user.get("shortName", ""),
+                              "long": user.get("longName", ""), "snr": node.get("snr"),
+                              "heard": node.get("lastHeard"), "hops": node.get("hopsAway")})
+        except Exception:  # the library changes this list while we read it
+            pass
+        data["nodes"] = nodes
+        return data
+
     def _close(self):
         iface, self._iface = self._iface, None
         if iface is not None:

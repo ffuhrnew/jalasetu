@@ -80,3 +80,8 @@ class Settings:
         # every message goes to every subscriber, over Reticulum.
         self.max_subscribers = max(1, int(env.get("MAX_SUBSCRIBERS") or 50))
         self.subscriber_days = max(1, int(env.get("SUBSCRIBER_DAYS") or 30))
+        # The web page shows messages, so it needs a password; without one it stays off.
+        # WEB_PORT=0 switches it off in any case.
+        self.web_port = int(env.get("WEB_PORT") or 8090)
+        self.web_bind = env.get("WEB_BIND") or "0.0.0.0"
+        self.web_password = env.get("WEB_PASSWORD") or ""

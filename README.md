@@ -4,7 +4,7 @@
 
 **Jālasetu** means "net bridge" (*jāla* = net, *setu* = bridge). It is meant to be installed on a fresh machine without manual work and, later, to be managed through a web interface.
 
-> **Status:** early. The installer and the bridge work between Meshtastic, MeshCore and LXMF. A web interface does not exist yet.
+> **Status:** early. The installer and the bridge work between Meshtastic, MeshCore and LXMF. A read-only web page exists; changing settings from the web is not possible yet.
 
 ## Design
 
@@ -46,6 +46,12 @@ In LXMF, write to the address of the bridge to subscribe (`/join` subscribes sil
 Settings are in `/etc/jalasetu/jalasetu.env`; after a change run `sudo systemctl restart jalasetu`. By default **anybody** who reaches the bridge over Reticulum can use it; set `LXMF_ALLOWED` to restrict that, or `LXMF_BLOCKED` to shut out single addresses. Everybody who writes to the bridge is subscribed; `MAX_SUBSCRIBERS` (default 50) caps that, and `SUBSCRIBER_DAYS` (default 30) drops those who have been silent for that long.
 
 Only the bridge's own channel is passed on: the public channels and direct messages stay where they are. Long messages are split into at most 5 parts.
+
+## Web page
+
+The bridge serves a read-only page with its state: radios, Reticulum interfaces, LXMF subscribers, the last messages, the Meshtastic nodes it knows, and the machine (load, memory, temperature, disk). It works on a phone, too.
+
+`install` sets a random password and prints the address at the end, for example `http://<ip>:8090`. Any user name works. Settings `WEB_PORT` (0 = off), `WEB_BIND` and `WEB_PASSWORD` are in `/etc/jalasetu/jalasetu.env`; without a password the page stays off. Nothing can be changed or sent from it. The password travels unencrypted, so use the page inside your own network only.
 
 ## samvada next to it (optional)
 

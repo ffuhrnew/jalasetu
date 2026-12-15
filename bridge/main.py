@@ -12,6 +12,22 @@ EXIT_NOT_CONFIGURED = 78  # the service unit does not restart on this
 log = logging.getLogger("jalasetu")
 
 
+def start_web(settings, router, radios, lxmf):
+    """The web page is an extra: whatever goes wrong here must not stop the bridge."""
+    if not settings.web_port:
+        return
+    if not settings.web_password:
+        log.info("web page is off: set WEB_PASSWORD in jalasetu.env to switch it on")
+        return
+    try:
+        from status import Status
+        from web import WebServer
+        WebServer(Status(settings, router, radios, lxmf).snapshot, settings.web_bind,
+                  settings.web_port, settings.web_password).start()
+    except Exception as error:
+        log.error("web page not started: %s", error)
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     try:
@@ -54,6 +70,7 @@ def main():
         radio.start()
     lxmf.start()
     log.info("bridge '%s' running, LXMF address %s", settings.name, lxmf.address)
+    start_web(settings, router, radios, lxmf)
 
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())

@@ -19,11 +19,23 @@ class Radio:
 
     def __init__(self, channel, on_message, loop_guard):
         self.channel = channel
+        self.channel_name = ""
         self._on_message = on_message
         self._guard = loop_guard
         self._queue = queue.Queue(maxsize=40)
         self._stopping = threading.Event()
         self.log = logging.getLogger(self.name)
+        self.sent = self.failed = self.dropped = 0   # for the web page
+        self.last_sent = None
+
+    def connected(self):
+        raise NotImplementedError
+
+    def info(self):
+        """State for the web page."""
+        return {"connected": bool(self.connected()), "channel": self.channel_name, "slot": self.channel,
+                "sent": self.sent, "failed": self.failed, "dropped": self.dropped,
+                "queued": self._queue.qsize(), "last_sent": self.last_sent}
 
     def start(self):
         threading.Thread(target=self._send_loop, daemon=True, name=f"{self.name}-tx").start()
@@ -37,6 +49,7 @@ class Radio:
             try:
                 self._queue.put_nowait(part)
             except queue.Full:
+                self.dropped += 1
                 self.log.warning("send queue full, dropped: %s", part[:60])
 
     def _send_loop(self):
@@ -47,10 +60,14 @@ class Radio:
                 continue
             try:
                 if self.transmit(text):
+                    self.sent += 1
+                    self.last_sent = int(time.time())
                     self.log.info("sent: %s", text[:80])
                 else:
+                    self.dropped += 1
                     self.log.warning("not connected, dropped: %s", text[:60])
             except Exception as error:
+                self.failed += 1
                 self.log.error("sending failed: %s", error)
             time.sleep(PAUSE)
 

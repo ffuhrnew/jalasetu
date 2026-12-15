@@ -50,6 +50,7 @@ class LxmfLink:
         if settings.propagation_node:
             self.router.set_outbound_propagation_node(bytes.fromhex(settings.propagation_node))
         self.peers = self._load_peers()
+        self.last_announce = None
 
     @property
     def address(self):
@@ -63,6 +64,7 @@ class LxmfLink:
             try:
                 self._forget_old_subscribers()
                 self.router.announce(self.destination.hash)
+                self.last_announce = int(time.time())
                 # operators are reachable only once their identity is known
                 for address in self.settings.operators:
                     if not RNS.Identity.recall(bytes.fromhex(address)):
@@ -70,6 +72,15 @@ class LxmfLink:
             except Exception as error:
                 log.error("announce failed: %s", error)
             time.sleep(self.settings.announce_interval)
+
+    def info(self):
+        """State for the web page. Subscribers are shown by the start of their address."""
+        with self._lock:
+            subscribers = [{"address": a[:8], "last_seen": p.get("last_seen")} for a, p in self.peers.items()]
+        return {"address": self.address, "name": self.settings.name, "subscribers": subscribers,
+                "operators": len(self.settings.operators), "blocked": len(self.settings.blocked),
+                "allowed": len(self.settings.allowed), "max_subscribers": self.settings.max_subscribers,
+                "announce_interval": self.settings.announce_interval, "last_announce": self.last_announce}
 
     # --- subscribers ---------------------------------------------------
     def _load_peers(self):

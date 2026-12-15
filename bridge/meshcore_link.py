@@ -90,6 +90,18 @@ class MeshCoreLink(Radio):
         except Exception as error:
             self.log.error("could not handle a message: %s", error)
 
+    def connected(self):
+        return self._mc is not None and self._mc.is_connected
+
+    def info(self):
+        data = super().info()
+        try:
+            data["radio_name"] = (self._mc.self_info or {}).get("name", "")
+            data["contacts"] = len(self._mc.contacts or {})
+        except Exception:
+            pass
+        return data
+
     def transmit(self, text):
         if self._mc is None or not self._mc.is_connected:
             return False
