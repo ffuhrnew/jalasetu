@@ -45,6 +45,9 @@ input, select, button { font:inherit; color:var(--text); background:var(--bg); b
 input { flex:1 1 220px; min-width:0; }
 button { background:var(--accent); color:#fff; border-color:var(--accent); cursor:pointer; }
 button:disabled { opacity:.6; cursor:default; }
+button.small { padding:2px 10px; font-size:13px; }
+button[hidden], option[hidden] { display:none; }
+#nodm { background:var(--bg); color:var(--text); border-color:var(--line); }
 #result { margin:8px 0 0; font-size:13px; }
 #err { color:var(--bad); }
 </style>
@@ -62,9 +65,11 @@ button:disabled { opacity:.6; cursor:default; }
         <option value="meshtastic">Meshtastic channel</option>
         <option value="meshcore">MeshCore channel</option>
         <option value="lxmf">LXMF subscribers</option>
+        <option value="dm" id="dmopt" hidden></option>
       </select>
       <input id="text" maxlength="200" placeholder="Message ..." aria-label="Message" required>
       <button id="go" type="submit">Send</button>
+      <button id="nodm" type="button" hidden>Back to channels</button>
     </form>
     <div id="result" class="meta"></div>
   </section>
@@ -74,6 +79,7 @@ button:disabled { opacity:.6; cursor:default; }
   <section><h2>Traffic</h2><div id="counts"></div></section>
   <section class="wide"><h2>Last messages</h2><div class="scroll" id="recent"></div></section>
   <section class="wide"><h2>Meshtastic nodes</h2><div class="scroll" id="nodes"></div></section>
+  <section class="wide"><h2>MeshCore contacts</h2><div class="scroll" id="contacts"></div></section>
   <section><h2>Machine</h2><div id="system"></div></section>
   <section><h2>Versions</h2><div id="versions"></div></section>
 </main>
@@ -118,11 +124,34 @@ function table(head, rows, empty) {
   head.forEach(x => h.appendChild(el("th", x))); t.appendChild(h);
   rows.forEach(cells => {
     const tr = el("tr");
-    cells.forEach(c => tr.appendChild(el("td", c)));
+    cells.forEach(c => {
+      const td = el("td");
+      if (c instanceof Node) td.appendChild(c); else td.textContent = c === null || c === undefined ? "" : String(c);
+      tr.appendChild(td);
+    });
     t.appendChild(tr);
   });
   return t;
 }
+let dm = null;   // {network, to, label}: the next message is private
+function setDm(network, to, label) {
+  dm = { network: network, to: to, label: label };
+  const opt = $("dmopt");
+  opt.textContent = "Private message to " + label; opt.hidden = false;
+  $("target").value = "dm"; $("nodm").hidden = false;
+  $("text").placeholder = "Private message to " + label + " ...";
+  $("text").focus(); window.scrollTo({ top: 0, behavior: "smooth" });
+}
+function clearDm() {
+  dm = null; $("dmopt").hidden = true; $("nodm").hidden = true;
+  $("target").value = "all"; $("text").placeholder = "Message ...";
+}
+function dmButton(network, to, label) {
+  const b = el("button", "DM", "small");
+  b.type = "button"; b.addEventListener("click", () => setDm(network, to, label));
+  return b;
+}
+const TYPES = { 1: "client", 2: "repeater", 3: "room", 4: "sensor" };
 function render(d) {
   const now = d.bridge.now, B = d.bridge;
   $("name").textContent = B.name.toLowerCase() === "jalasetu" ? "" : B.name;
@@ -159,8 +188,8 @@ function render(d) {
   lx.appendChild(row("Operators / blocked / allowed", x.operators + " / " + x.blocked + " / " + x.allowed));
   lx.appendChild(row("Last announce", ago(x.last_announce, now)));
   if (x.subscribers.length) {
-    lx.appendChild(table(["Subscriber", "Last wrote"],
-      x.subscribers.map(s => [s.address + " ...", ago(s.last_seen, now)]), ""));
+    lx.appendChild(table(["Subscriber", "Last wrote", ""],
+      x.subscribers.map(s => [s.address + " ...", ago(s.last_seen, now), dmButton("lxmf", s.id, s.address + " ...")]), ""));
   }
 
   const c = d.traffic.counts, cn = clear($("counts"));
@@ -181,11 +210,20 @@ function render(d) {
 
   const nodes = (d.radios.meshtastic && d.radios.meshtastic.nodes) || [];
   nodes.sort((a, b) => (b.heard || 0) - (a.heard || 0));
-  clear($("nodes")).appendChild(table(["Name", "Short", "ID", "SNR", "Hops", "Heard"],
-    nodes.slice(0, 100).map(n => [n.long, n.short, n.id,
+  clear($("nodes")).appendChild(table(["", "Name", "Short", "ID", "SNR", "Hops", "Heard"],
+    nodes.slice(0, 100).map(n => [
+      n.id ? dmButton("meshtastic", n.id, n.long || n.short || n.id) : "", n.long, n.short, n.id,
       n.snr === null || n.snr === undefined ? "-" : n.snr + " dB",
       n.hops === null || n.hops === undefined ? "-" : n.hops, ago(n.heard, now)]),
     "No nodes known."));
+
+  const contacts = ((d.radios.meshcore && d.radios.meshcore.contacts) || []).slice();
+  contacts.sort((a, b) => (b.heard || 0) - (a.heard || 0));
+  clear($("contacts")).appendChild(table(["", "Name", "Type", "Hops", "Heard"],
+    contacts.slice(0, 100).map(c => [
+      c.type === 1 || c.type === 3 ? dmButton("meshcore", c.id, c.name || c.id.slice(0, 8)) : "",
+      c.name, TYPES[c.type] || "-", c.hops === null || c.hops === undefined ? "flood" : c.hops, ago(c.heard, now)]),
+    "No contacts known."));
 
   const s = d.system, sy = clear($("system"));
   sy.appendChild(row("Host", s.host + " (" + s.machine + ")"));
@@ -204,11 +242,14 @@ $("send").addEventListener("submit", async ev => {
   const go = $("go"), out = $("result"), text = $("text").value;
   go.disabled = true; out.textContent = "sending ...";
   try {
-    const res = await fetch("/api/send", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ target: $("target").value, text: text }) });
+    const privately = $("target").value === "dm" && dm;
+    const res = await fetch(privately ? "/api/dm" : "/api/send", { method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(privately ? { network: dm.network, to: dm.to, text: text }
+                                     : { target: $("target").value, text: text }) });
     const d = await res.json();
     if (!d.ok) throw new Error(d.error || ("HTTP " + res.status));
-    out.textContent = "queued: " + Object.keys(d.sent).map(k =>
+    out.textContent = privately ? "sent to " + dm.label : "queued: " + Object.keys(d.sent).map(k =>
       k + (k === "lxmf" ? " (" + d.sent[k] + " recipients)" : "")).join(", ");
     $("text").value = "";
     refresh();
@@ -216,6 +257,8 @@ $("send").addEventListener("submit", async ev => {
     out.textContent = "not sent: " + e.message;
   } finally { go.disabled = false; }
 });
+$("nodm").addEventListener("click", clearDm);
+$("target").addEventListener("change", () => { if ($("target").value !== "dm") clearDm(); });
 let failures = 0;
 async function refresh() {
   try {

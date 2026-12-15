@@ -45,6 +45,7 @@ MAX_TEXT = 200      # characters of one message from the page
 MAX_BODY = 2048     # bytes of a request
 SEND_LIMIT = (10, 60)   # at most 10 messages per 60 seconds: airtime is shared and limited
 TARGETS = ("meshtastic", "meshcore", "lxmf", "all")
+NETWORKS = ("meshtastic", "meshcore", "lxmf")
 
 
 class Limiter:
@@ -73,7 +74,7 @@ def same_origin(headers):
     return origin is None or urlsplit(origin).netloc == headers.get("Host")
 
 
-def make_handler(snapshot, password, send=None):
+def make_handler(snapshot, password, send=None, send_dm=None):
     limiter = Limiter(*SEND_LIMIT)
 
     class Handler(BaseHTTPRequestHandler):
@@ -112,7 +113,8 @@ def make_handler(snapshot, password, send=None):
             if not password_ok(self.headers.get("Authorization"), password):
                 time.sleep(1)
                 return self._send(401, "Password needed", extra=[("WWW-Authenticate", 'Basic realm="jalasetu"')])
-            if self.path.split("?", 1)[0] != "/api/send" or send is None:
+            path = self.path.split("?", 1)[0]
+            if not ((path == "/api/send" and send) or (path == "/api/dm" and send_dm)):
                 return self._send(404, "Not found")
             # JSON from a script only: a plain form from another website cannot send this
             if not same_origin(self.headers) or \
@@ -123,15 +125,26 @@ def make_handler(snapshot, password, send=None):
                 if not 0 < length <= MAX_BODY:
                     raise ValueError("size")
                 body = json.loads(self.rfile.read(length))
-                target, text = body["target"], " ".join(str(body["text"]).split())
-                if target not in TARGETS or not 0 < len(text) <= MAX_TEXT:
-                    raise ValueError("values")
+                text = " ".join(str(body["text"]).split())
+                if not 0 < len(text) <= MAX_TEXT:
+                    raise ValueError("text")
+                if path == "/api/send":
+                    target = body["target"]
+                    if target not in TARGETS:
+                        raise ValueError("target")
+                else:
+                    network, to = body["network"], body["to"]
+                    if network not in NETWORKS or not isinstance(to, str) or not 0 < len(to) <= 80:
+                        raise ValueError("destination")
             except (ValueError, KeyError, TypeError):
-                return self._reply(400, {"ok": False, "error": f"target one of {', '.join(TARGETS)}; "
-                                                              f"text 1-{MAX_TEXT} characters"})
+                return self._reply(400, {"ok": False, "error": f"text 1-{MAX_TEXT} characters; target one of "
+                                                              f"{', '.join(TARGETS)}, or network and to for a DM"})
             if not limiter.allow():
                 return self._reply(429, {"ok": False, "error": "too many messages, wait a minute"})
             try:
+                if path == "/api/dm":
+                    send_dm(network, to, text)
+                    return self._reply(200, {"ok": True})
                 self._reply(200, {"ok": True, "sent": send(target, text)})
             except ValueError as error:
                 self._reply(400, {"ok": False, "error": str(error)})
@@ -146,10 +159,10 @@ def make_handler(snapshot, password, send=None):
 
 
 class WebServer:
-    def __init__(self, snapshot, host, port, password, send=None):
+    def __init__(self, snapshot, host, port, password, send=None, send_dm=None):
         class Server(ThreadingHTTPServer):
             daemon_threads = True
-        self._server = Server((host, port), make_handler(snapshot, password, send))
+        self._server = Server((host, port), make_handler(snapshot, password, send, send_dm))
         self._host, self._port = host, port
 
     def start(self):

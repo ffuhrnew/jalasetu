@@ -41,6 +41,20 @@ class ChannelCheckTest(unittest.TestCase):
         self.assertFalse(link.channel_ok)
         self.assertFalse(link.transmit("hello"))   # nothing is sent on a foreign channel
 
+    def test_contacts_are_listed_with_names(self):
+        link = self.link("jalasetu")
+        link._mc.self_info = {"name": "JSMC"}
+        link._mc.contacts = {"k1": {"public_key": "k1", "adv_name": "Anna", "type": 1, "last_advert": 5, "out_path_len": 2},
+                             "k2": {"public_key": "k2", "adv_name": "Rep", "type": 2, "last_advert": 6, "out_path_len": -1}}
+        contacts = link.info()["contacts"]
+        self.assertEqual([(c["name"], c["hops"]) for c in contacts], [("Anna", 2), ("Rep", None)])
+
+    def test_direct_message_to_an_unknown_contact(self):
+        link = self.link("jalasetu")
+        link._mc.contacts = {}
+        with self.assertRaises(ValueError):
+            link.send_dm("nobody", "hi")
+
     def test_empty_slot_or_error(self):
         self.assertFalse(self.link("").channel_ok)
         self.assertFalse(self.link(None).channel_ok)

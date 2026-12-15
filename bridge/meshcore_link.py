@@ -59,8 +59,10 @@ class MeshCoreLink(Radio):
                         self._mc.subscribe(EventType.CHANNEL_MSG_RECV, self._on_channel_message)
                         await self._mc.start_auto_message_fetching()
                         await self._check_channel()
+                        await self._load_contacts()
                 else:
                     failures = 0 if await self._fetch() else failures + 1
+                    await self._load_contacts()
             except Exception as error:
                 self.log.warning("connection problem: %s", error)
                 failures += 1
@@ -83,6 +85,13 @@ class MeshCoreLink(Radio):
         else:
             self.log.error("channel %s on the radio is %r, not %r: not forwarding. "
                            "Run: install.sh channels --create", self.channel, found, self.channel_name)
+
+    async def _load_contacts(self):
+        """Names of the devices around. Only what changed is fetched, so this is cheap."""
+        try:
+            await self._mc.ensure_contacts(follow=True)
+        except Exception as error:
+            self.log.warning("could not read the contacts: %s", error)
 
     async def _fetch(self):
         """Drain waiting messages. False means the radio did not answer."""
@@ -115,10 +124,26 @@ class MeshCoreLink(Radio):
         data = super().info()
         try:
             data["channel_ok"] = self.channel_ok
+            data["contacts"] = [{"id": c.get("public_key", ""), "name": c.get("adv_name", ""),
+                                 "type": c.get("type"), "heard": c.get("last_advert"),
+                                 "hops": c["out_path_len"] if c.get("out_path_len", -1) >= 0 else None}
+                                for c in list((self._mc.contacts or {}).values())]
             data["radio_name"] = (self._mc.self_info or {}).get("name", "")
         except Exception:
             pass
         return data
+
+    def send_dm(self, to, text):
+        """A private message to a contact of this radio."""
+        if self._mc is None or not self._mc.is_connected:
+            raise ValueError("not connected to the radio")
+        contact = (self._mc.contacts or {}).get(to)
+        if contact is None:
+            raise ValueError("unknown contact")
+        result = asyncio.run_coroutine_threadsafe(
+            self._mc.commands.send_msg(contact, text), self._loop).result(timeout=30)
+        if result.type == EventType.ERROR:
+            raise RuntimeError(f"radio refused the message: {result.payload}")
 
     def transmit(self, text):
         if self._mc is None or not self._mc.is_connected or not self.channel_ok:

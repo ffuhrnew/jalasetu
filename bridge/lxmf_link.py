@@ -76,7 +76,7 @@ class LxmfLink:
     def info(self):
         """State for the web page. Subscribers are shown by the start of their address."""
         with self._lock:
-            subscribers = [{"address": a[:8], "last_seen": p.get("last_seen")} for a, p in self.peers.items()]
+            subscribers = [{"id": a, "address": a[:8], "last_seen": p.get("last_seen")} for a, p in self.peers.items()]
         return {"address": self.address, "name": self.settings.name, "subscribers": subscribers,
                 "operators": len(self.settings.operators), "blocked": len(self.settings.blocked),
                 "allowed": len(self.settings.allowed), "max_subscribers": self.settings.max_subscribers,
@@ -172,22 +172,36 @@ class LxmfLink:
         with self._lock:
             targets = (set(self.peers) | self.settings.operators) - self.settings.blocked
         for address in targets:
-            try:
-                identity = self._identity_of(address)
-                if identity is None:
-                    log.info("%s not known yet, asking for a path", address)
-                    RNS.Transport.request_path(bytes.fromhex(address))
-                    continue
-                destination = RNS.Destination(identity, RNS.Destination.OUT, RNS.Destination.SINGLE,
-                                              "lxmf", "delivery")
-                message = LXMF.LXMessage(destination, self.destination, text, title="Mesh",
-                                         desired_method=LXMF.LXMessage.DIRECT)
-                if self.settings.propagation_node:
-                    message.register_failed_callback(self._use_propagation)
-                self.router.handle_outbound(message)
-            except Exception as error:
-                log.error("sending to %s failed: %s", address, error)
+            self._deliver(address, text)
         return len(targets)
+
+    def send_dm(self, address, text):
+        """A private message to one subscriber (or operator)."""
+        with self._lock:
+            known = address in self.peers or address in self.settings.operators
+        if not known or address in self.settings.blocked:
+            raise ValueError("not a subscriber of this bridge")
+        if not self._deliver(address, text):
+            raise ValueError("address not known yet, asked the network for a path: try again in a minute")
+
+    def _deliver(self, address, text):
+        try:
+            identity = self._identity_of(address)
+            if identity is None:
+                log.info("%s not known yet, asking for a path", address)
+                RNS.Transport.request_path(bytes.fromhex(address))
+                return False
+            destination = RNS.Destination(identity, RNS.Destination.OUT, RNS.Destination.SINGLE,
+                                          "lxmf", "delivery")
+            message = LXMF.LXMessage(destination, self.destination, text, title="Mesh",
+                                     desired_method=LXMF.LXMessage.DIRECT)
+            if self.settings.propagation_node:
+                message.register_failed_callback(self._use_propagation)
+            self.router.handle_outbound(message)
+            return True
+        except Exception as error:
+            log.error("sending to %s failed: %s", address, error)
+            return False
 
     def _use_propagation(self, message):
         """Recipient offline: leave the message at the propagation node."""

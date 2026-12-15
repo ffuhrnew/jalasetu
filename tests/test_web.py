@@ -21,14 +21,24 @@ from web_page import PAGE  # noqa: E402
 class FakeRadio(Radio):
     name = "meshtastic"
 
+    dms = []
+
     def connected(self):
         return True
 
     def transmit(self, text):
         return True
 
+    def send_dm(self, to, text):
+        if to != "!known":
+            raise ValueError("unknown node")
+        self.dms.append((to, text))
+
 
 class FakeLxmf:
+    def send_dm(self, address, text):
+        raise ValueError("not a subscriber of this bridge")
+
     def send(self, text):
         return 0   # the number of recipients
 
@@ -44,7 +54,7 @@ class WebTest(unittest.TestCase):
         radio.channel_name = "jalasetu"
         self.router.sides = {"meshtastic": radio, "lxmf": FakeLxmf()}
         self.status = Status(Settings(env={}), self.router, [radio], FakeLxmf())
-        self.server = WebServer(self.status.snapshot, "127.0.0.1", 0, "secret", self.router.send_web)
+        self.server = WebServer(self.status.snapshot, "127.0.0.1", 0, "secret", self.router.send_web, self.router.send_dm)
         self.server.start()
         self.base = f"http://127.0.0.1:{self.server._server.server_address[1]}"
 
@@ -61,9 +71,9 @@ class WebTest(unittest.TestCase):
         except urllib.error.HTTPError as error:
             return error.code, ""
 
-    def post(self, data, password="secret", kind="application/json", origin=None):
+    def post(self, data, password="secret", kind="application/json", origin=None, path="/api/send"):
         body = data if isinstance(data, bytes) else json.dumps(data).encode()
-        request = urllib.request.Request(self.base + "/api/send", data=body, method="POST")
+        request = urllib.request.Request(self.base + path, data=body, method="POST")
         request.add_header("Content-Type", kind)
         if password is not None:
             request.add_header("Authorization", "Basic " + base64.b64encode(f"x:{password}".encode()).decode())
@@ -87,6 +97,28 @@ class WebTest(unittest.TestCase):
         newest = self.router.recent()[-1]
         self.assertEqual((newest["from"], newest["text"]), ("web", "hello there"))
         self.assertEqual(self.router.sides["meshtastic"]._queue.get_nowait(), "[WEB] hello there")
+
+    def test_direct_message(self):
+        FakeRadio.dms = []
+        code, answer = self.post({"network": "meshtastic", "to": "!known", "text": "psst"}, path="/api/dm")
+        self.assertEqual((code, answer["ok"]), (200, True))
+        self.assertEqual(FakeRadio.dms, [("!known", "psst")])
+        newest = self.router.recent()[-1]
+        self.assertEqual((newest["from"], newest["text"]), ("web", "psst"))
+        self.assertNotIn("[WEB]", newest["text"])   # a private message is not tagged
+
+    def test_direct_message_refusals(self):
+        dm = lambda **kw: self.post({"network": "meshtastic", "to": "!known", "text": "x", **kw}, path="/api/dm")
+        self.assertEqual(self.post({"network": "meshtastic", "to": "!other", "text": "x"}, path="/api/dm")[0], 400)
+        self.assertEqual(self.post({"network": "lxmf", "to": "ab" * 16, "text": "x"}, path="/api/dm")[0], 400)
+        self.assertEqual(self.post({"network": "meshcore", "to": "!known", "text": "x"}, path="/api/dm")[0], 400)
+        self.assertEqual(dm(network="nowhere")[0], 400)
+        self.assertEqual(dm(to="x" * 81)[0], 400)
+        self.assertEqual(dm(to=5)[0], 400)
+        self.assertEqual(self.post({"network": "meshtastic", "to": "!known", "text": "x"}, path="/api/dm",
+                                   password=None)[0], 401)
+        self.assertEqual(self.post({"network": "meshtastic", "to": "!known", "text": "x"}, path="/api/dm",
+                                   origin="http://evil.example")[0], 403)
 
     def test_send_refuses_bad_requests(self):
         self.assertEqual(self.post({"target": "meshcore", "text": "x"})[0], 400)   # not set up here

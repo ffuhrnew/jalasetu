@@ -106,6 +106,15 @@ class MeshtasticLink(Radio):
             raise
         return True
 
+    def send_dm(self, to, text):
+        """A private message to a node this radio knows."""
+        iface = self._iface
+        if iface is None or self._lost.is_set():
+            raise ValueError("not connected to the radio")
+        if to not in {(n.get("user") or {}).get("id") for n in list((iface.nodes or {}).values())}:
+            raise ValueError("unknown node")
+        iface.sendText(text=text, destinationId=to, wantAck=True)
+
     def connected(self):
         return self._iface is not None and not self._lost.is_set()
 

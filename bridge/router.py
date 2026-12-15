@@ -56,6 +56,19 @@ class Router:
         log.info("from web: %s", text[:80])
         return result
 
+    def send_dm(self, network, to, text):
+        """A private message from the web page to one device."""
+        side = self.sides.get(network)
+        if side is None:
+            raise ValueError(f"{network} is not set up on this bridge")
+        side.send_dm(to, text)
+        self.counts["dm"] += 1
+        with self._lock:
+            self._history.append({"time": int(time.time()), "from": "web", "channel": "",
+                                  "sender": "web page", "text": text[:300],
+                                  "to": [f"DM {network} {to[:8]}"]})
+        log.info("DM from web to %s %s", network, to[:8])
+
     def recent(self):
         with self._lock:
             return list(self._history)
