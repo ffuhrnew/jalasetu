@@ -118,7 +118,6 @@ function render(d) {
     radios.appendChild(row("↳ sent / failed / dropped", r.sent + " / " + r.failed + " / " + r.dropped));
     radios.appendChild(row("↳ last sent", ago(r.last_sent, now)));
     if (r.queued) radios.appendChild(row("↳ waiting to send", r.queued));
-    if (r.contacts !== undefined) radios.appendChild(row("↳ contacts", r.contacts));
   });
   if (!Object.keys(d.radios).length) radios.appendChild(el("div", "no radio configured", "empty"));
 
@@ -127,7 +126,7 @@ function render(d) {
   else {
     net.appendChild(row("Transport", d.reticulum.transport ? "on" : "off"));
     d.reticulum.interfaces.forEach(i => {
-      net.appendChild(row(i.name, i.up ? "up" : "down", i.up ? "ok" : "bad"));
+      net.appendChild(row(/@rns\//.test(i.name) ? "program connected to rnsd" : i.name, i.up ? "up" : "down", i.up ? "ok" : "bad"));
       net.appendChild(row("↳ in / out", size(i.rx) + " / " + size(i.tx)));
     });
   }

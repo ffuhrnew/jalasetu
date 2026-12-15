@@ -97,7 +97,6 @@ class MeshCoreLink(Radio):
         data = super().info()
         try:
             data["radio_name"] = (self._mc.self_info or {}).get("name", "")
-            data["contacts"] = len(self._mc.contacts or {})
         except Exception:
             pass
         return data
