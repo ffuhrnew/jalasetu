@@ -102,10 +102,18 @@ class LxmfLink:
         try:
             sender = message.source_hash.hex()
             allowed = self.settings.allowed | self.settings.operators
-            # With an allow list the signature must be proven, otherwise anyone
-            # could claim an allowed address.
-            if self.settings.allowed and (sender not in allowed or not message.signature_validated):
-                log.warning("ignored message from %s (not allowed or signature not verified)", sender)
+            # LXMF hands over messages whose signature could not be checked, too.
+            # Without proof of the sender, anyone could write in the name of
+            # another address: subscribe or unsubscribe it, or speak for it on
+            # the radios. So the signature is always required, with or without
+            # an allow list. An unknown sender gets a path request; its next
+            # message will then be verified.
+            if not message.signature_validated:
+                log.warning("ignored message from %s (signature not verified)", sender)
+                RNS.Transport.request_path(message.source_hash)
+                return
+            if self.settings.allowed and sender not in allowed:
+                log.warning("ignored message from %s (not allowed)", sender)
                 return
             text = message.content.decode("utf-8", errors="replace").strip()
             command = text.lower()

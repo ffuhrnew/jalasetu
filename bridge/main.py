@@ -14,8 +14,13 @@ log = logging.getLogger("jalasetu")
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    settings = Settings()
-    channels = load_channels()
+    try:
+        settings = Settings()
+        channels = load_channels()
+    except (ValueError, OSError) as error:
+        # a typo in the settings: restarting every 10 seconds would not fix it
+        log.error("cannot read the settings: %s", error)
+        return EXIT_NOT_CONFIGURED
 
     wanted = {name: device for name, device in
               (("meshtastic", settings.meshtastic), ("meshcore", settings.meshcore)) if device}

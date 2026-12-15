@@ -348,6 +348,10 @@ do_uninstall() {
     systemctl daemon-reload
   fi
   if [ "$(rnsd_state)" = ours ]; then
+    # samvada.sh ties samvada to our rnsd; without it samvada cannot start.
+    if [ -f "$UNITDIR/samvada.service.d/rnsd.conf" ]; then
+      echo "WARNING: samvada uses this rnsd and the programs in $OPT. It will stop working."
+    fi
     say "Removing the rnsd service"
     systemctl disable --now rnsd.service || true
     rm -f "$UNIT"
