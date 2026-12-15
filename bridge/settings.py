@@ -75,3 +75,7 @@ class Settings:
         self.propagation_node = next(iter(nodes), None)
         self.reticulum_dir = env.get("RETICULUM_DIR") or "/etc/reticulum"
         self.announce_interval = max(60, int(env.get("ANNOUNCE_INTERVAL") or 600))
+        # Everybody who writes to the bridge is subscribed, so both are limited:
+        # every message goes to every subscriber, over Reticulum.
+        self.max_subscribers = max(1, int(env.get("MAX_SUBSCRIBERS") or 50))
+        self.subscriber_days = max(1, int(env.get("SUBSCRIBER_DAYS") or 30))

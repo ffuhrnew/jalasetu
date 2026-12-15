@@ -61,6 +61,7 @@ class LxmfLink:
     def _announce_loop(self):
         while True:
             try:
+                self._forget_old_subscribers()
                 self.router.announce(self.destination.hash)
                 # operators are reachable only once their identity is known
                 for address in self.settings.operators:
@@ -86,6 +87,17 @@ class LxmfLink:
         with open(temporary, "w", encoding="utf-8") as handle:
             json.dump(self.peers, handle, indent=2)
         os.replace(temporary, self._peers_file)  # never a half written list
+
+    def _forget_old_subscribers(self):
+        """Drop subscribers that have not written for SUBSCRIBER_DAYS."""
+        limit = time.time() - self.settings.subscriber_days * 86400
+        with self._lock:
+            old = [a for a, p in self.peers.items() if p.get("last_seen", time.time()) < limit]
+            for address in old:
+                del self.peers[address]
+                log.info("%s unsubscribed (silent for %d days)", address, self.settings.subscriber_days)
+            if old:
+                self._save_peers()
 
     def _identity_of(self, address):
         """Identity of a peer, from Reticulum or from our own saved copy."""
@@ -124,6 +136,11 @@ class LxmfLink:
                     log.info("%s unsubscribed", sender)
                     return
                 identity = RNS.Identity.recall(message.source_hash)
+                if (sender not in self.peers and sender not in self.settings.operators
+                        and len(self.peers) >= self.settings.max_subscribers):
+                    log.warning("ignored message from %s: %d subscribers already (MAX_SUBSCRIBERS)",
+                                sender, len(self.peers))
+                    return
                 if identity is not None:
                     self.peers[sender] = {"public_key": identity.get_public_key().hex(),
                                           "last_seen": int(time.time())}
