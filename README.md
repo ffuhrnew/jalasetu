@@ -47,6 +47,17 @@ Settings are in `/etc/jalasetu/jalasetu.env`; after a change run `sudo systemctl
 
 Only the bridge's own channel is passed on: the public channels and direct messages stay where they are. Long messages are split into at most 5 parts.
 
+## samvada next to it (optional)
+
+[samvada](https://github.com/ffuhrnew/samvada) is a Reticulum/LXMF client with a web UI. On a machine installed with jalasetu:
+
+```bash
+sudo ./install/samvada.sh check      # look only
+sudo ./install/samvada.sh install    # add --local to keep it on this machine only
+```
+
+It becomes a second client of the same `rnsd`: the script gives it the access key of the daemon and makes it start after the daemon. It prints the address and the access token at the end. To remove it: `sudo /usr/share/samvada/install-service.sh --uninstall`. Do this before uninstalling jalasetu, because samvada needs `rnsd`.
+
 The plan is in [PLAN.md](PLAN.md).
 
 ## Thanks and licenses
