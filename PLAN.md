@@ -13,9 +13,12 @@
 
 ## 2. Bridge
 
-- [ ] LXMF, Meshtastic and MeshCore
-- [ ] port the code step by step, free of personal values
-- [ ] example settings instead of real ones
+- [x] LXMF, Meshtastic and MeshCore
+- [x] port the code step by step, free of personal values
+- [x] example settings instead of real ones
+- [ ] test with real radios
+- [ ] text commands (wiki and web lookup, e-mail) of the earlier bridges
+- [ ] work with an rnsd that belongs to another user
 
 ## 3. Web interface
 

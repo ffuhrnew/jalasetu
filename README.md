@@ -4,7 +4,7 @@
 
 **Jālasetu** means "net bridge" (*jāla* = net, *setu* = bridge). It is meant to be installed on a fresh machine without manual work and, later, to be managed through a web interface.
 
-> **Status:** early. The installer sets up the foundation (user, Python environment, Reticulum daemon). The bridge itself is not in this repository yet.
+> **Status:** early. The installer and the bridge work between Meshtastic, MeshCore and LXMF. A web interface does not exist yet.
 
 ## Design
 
@@ -36,6 +36,16 @@ sudo ./install/install.sh install    # safe to run again
 If an RNode is plugged in, `install` asks for it and for the radio values before it starts. Use the values of the other LoRa nodes you want to reach. Later changes go into `/etc/reticulum/config`, followed by `sudo systemctl restart rnsd`.
 
 `sudo ./install/install.sh uninstall` removes program and service. Settings and identities are kept.
+
+## Using the bridge
+
+`install` asks for the Meshtastic node and the MeshCore companion and sets up an own channel on them. `sudo ./install/install.sh channels --show` prints channel name and keys for the apps.
+
+In LXMF, write to the address of the bridge to subscribe (`/join` subscribes silently, `/leave` ends it). The address is in the log: `journalctl -u jalasetu`.
+
+Settings are in `/etc/jalasetu/jalasetu.env`; after a change run `sudo systemctl restart jalasetu`. By default **anybody** who reaches the bridge over Reticulum can use it; set `LXMF_ALLOWED` to restrict that.
+
+Only the bridge's own channel is passed on: the public channels and direct messages stay where they are. Long messages are split into at most 5 parts.
 
 The plan is in [PLAN.md](PLAN.md).
 

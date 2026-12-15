@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# jalasetu installer, stage 1: the foundation the bridge will run on.
+# jalasetu installer: Reticulum daemon and bridge.
 #
 #   sudo ./install/install.sh check       look only, change nothing
 #   sudo ./install/install.sh install     install or update; safe to run again
-#   sudo ./install/install.sh uninstall   remove program and service, keep identities
+#   sudo ./install/install.sh channels    set up the channel on the radios
+#                                         (--create makes a new one, --show prints the keys)
+#   sudo ./install/install.sh uninstall   remove program and services, keep identities
 #
 # What it creates:
 #   user jalasetu         runs the services, has no login shell
-#   /opt/jalasetu/venv    Python programs
+#   /opt/jalasetu         bridge code and Python environment
 #   /etc/jalasetu/        settings of this machine
 #   /var/lib/jalasetu/    home and data of the service user
 #   /etc/reticulum/       Reticulum config and identity (only if rnsd is ours)
@@ -30,6 +32,8 @@ RETI=${JALASETU_RETICULUM:-/etc/reticulum}
 UNITDIR=${JALASETU_UNITDIR:-/etc/systemd/system}
 ENVF=$ETC/jalasetu.env
 UNIT=$UNITDIR/rnsd.service
+BRIDGE_UNIT=$UNITDIR/jalasetu.service
+CHANNELS=$ETC/channels.json
 SERIAL=${JALASETU_SERIAL:-/dev/serial/by-id}
 MARK="installed by jalasetu"   # tells our own unit apart from somebody else's
 
@@ -64,6 +68,9 @@ do_check() {
     none)            echo "No rnsd yet. 'install' will set it up." ;;
   esac
   [ -f "$RETI/config" ] && echo "Existing $RETI/config stays unchanged." || echo "$RETI/config will be created."
+  say "Bridge"
+  echo "Meshtastic: $(setting MESHTASTIC | grep . || echo "not set")"
+  echo "MeshCore:   $(setting MESHCORE | grep . || echo "not set")"
   say "USB serial devices (candidates for RNODE_PORT)"
   ls "$SERIAL" 2>/dev/null || echo "none"
 }
@@ -107,6 +114,45 @@ ask_radio() {
   ask_number "Spreading factor" 5 12;                ANSWERS+=("RNODE_SPREADINGFACTOR=$REPLY")
   ask_number "Coding rate" 5 8;                      ANSWERS+=("RNODE_CODINGRATE=$REPLY")
   ask_number "TX power in dBm" 0 37;                 ANSWERS+=("RNODE_TXPOWER=$REPLY")
+}
+
+# Value of a setting: what was just answered, else what the file says.
+setting() {
+  local a v=""
+  [ -f "$ENVF" ] && v=$(sed -n "s/^$1=//p" "$ENVF" | tail -1)
+  for a in "${ANSWERS[@]}"; do [ "${a%%=*}" = "$1" ] && v=${a#*=}; done
+  v=${v#\"}; echo "${v%\"}"
+}
+
+# Ask for one word without spaces or quotes; empty is allowed. Result in $REPLY.
+ask_word() {  # text
+  while true; do
+    read -r -p "$1: " REPLY || die "No input."
+    [[ $REPLY =~ ^[A-Za-z0-9_./:+-]*$ ]] && return
+    echo "Please use letters, digits and . _ - : / only."
+  done
+}
+
+# Ask for the radios of the bridge and whether a channel may be created.
+# Like ask_radio: at the start, and only when somebody can answer.
+CREATE=""
+ask_bridge() {
+  [ -t 0 ] || return 0
+  if [ -z "$(setting MESHTASTIC)$(setting MESHCORE)" ]; then
+    say "Bridge"
+    echo "Radios to connect: network address (host or host:port) or USB path."
+    echo "Leave empty if you do not have one."
+    ask_word "Meshtastic node";      ANSWERS+=("MESHTASTIC=$REPLY")
+    ask_word "MeshCore companion";   ANSWERS+=("MESHCORE=$REPLY")
+    ask_word "Name of the bridge (empty = jalasetu)"
+    [ -z "$REPLY" ] || ANSWERS+=("BRIDGE_NAME=$REPLY")
+  fi
+  if [ ! -f "$CHANNELS" ] && [ -n "$(setting MESHTASTIC)$(setting MESHCORE)" ]; then
+    echo
+    echo "The bridge uses its own channel '$(setting CHANNEL_NAME | grep . || echo jalasetu)' with its own key."
+    read -r -p "Create it on radios that do not have it yet? [Y/n] " REPLY || die "No input."
+    [[ $REPLY =~ ^[Nn] ]] || CREATE=--create
+  fi
 }
 
 # Put the answers into the settings file, so that there is one place that shows
@@ -181,35 +227,9 @@ write_reticulum_config() {
   mv "$RETI/config.new" "$RETI/config"
 }
 
-do_install() {
-  local state; state=$(rnsd_state)
-  [ "$state" != foreign-process ] || die "A Reticulum shared instance is already running without a service. Stop that program first."
-  [ "$state" = foreign-service ] || ask_radio
-
-  say "1. Packages"
-  apt-get update -q
-  DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3 python3-venv python3-dev \
-    build-essential libusb-1.0-0 libudev-dev
-
-  say "2. User and directories"
-  id jalasetu >/dev/null 2>&1 || useradd --system --user-group --home-dir "$DATA" \
-    --no-create-home --shell /usr/sbin/nologin jalasetu
-  usermod -aG dialout jalasetu
-  install -d -m 755 "$OPT"
-  install -d -m 750 -o root -g jalasetu "$ETC"
-  install -d -m 750 -o jalasetu -g jalasetu "$DATA"
-
-  say "3. Python environment (this takes a few minutes on a Raspberry Pi)"
-  [ -x "$OPT/venv/bin/python" ] || python3 -m venv "$OPT/venv"
-  "$OPT/venv/bin/pip" install -q --upgrade pip
-  "$OPT/venv/bin/pip" install -q -r "$SRC/requirements.txt"
-
-  say "4. Settings"
-  if [ -f "$ENVF" ]; then echo "kept: $ENVF"
-  else install -m 640 -o root -g jalasetu "$SRC/jalasetu.example.env" "$ENVF"; echo "created: $ENVF"; fi
-  save_answers
-
-  if [ "$state" = foreign-service ]; then
+# Reticulum: use the daemon that is there, otherwise set up our own.
+setup_rnsd() {  # state
+  if [ "$1" = foreign-service ]; then
     say "5. Reticulum"
     echo "Using the existing rnsd service. Its configuration and identity are not touched."
     return
@@ -235,13 +255,98 @@ do_install() {
   systemctl enable rnsd.service
   systemctl restart rnsd.service
 
-  say "6. Result"
+}
+
+run_channels() {  # options for channels.py
+  # A radio accepts one connection only, so the bridge has to let go of it.
+  systemctl stop jalasetu.service 2>/dev/null || true
+  PYTHONDONTWRITEBYTECODE=1 JALASETU_ETC="$ETC" "$OPT/venv/bin/python" "$OPT/bridge/channels.py" "$@"
+}
+
+start_bridge() {
+  # The Reticulum client library needs to read the config and write its cache.
+  if ! runuser -u jalasetu -- test -r "$RETI/config" -a -w "$RETI"; then
+    echo "NOT started: user jalasetu cannot use $RETI (it belongs to another rnsd)."
+    echo "This combination is not supported yet, see PLAN.md."
+    return 1
+  fi
+  install -m 644 "$SRC/systemd/jalasetu.service" "$BRIDGE_UNIT"
+  systemctl daemon-reload
+  systemctl enable jalasetu.service
+  systemctl restart jalasetu.service
+  sleep 8
+  journalctl -u jalasetu.service -n 12 --no-pager -o cat || true
+}
+
+do_install() {
+  local state; state=$(rnsd_state)
+  [ "$state" != foreign-process ] || die "A Reticulum shared instance is already running without a service. Stop that program first."
+  [ "$state" = foreign-service ] || ask_radio
+  ask_bridge
+
+  say "1. Packages"
+  apt-get update -q
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3 python3-venv python3-dev \
+    build-essential libusb-1.0-0 libudev-dev
+
+  say "2. User and directories"
+  id jalasetu >/dev/null 2>&1 || useradd --system --user-group --home-dir "$DATA" \
+    --no-create-home --shell /usr/sbin/nologin jalasetu
+  usermod -aG dialout jalasetu
+  install -d -m 755 "$OPT"
+  install -d -m 750 -o root -g jalasetu "$ETC"
+  install -d -m 750 -o jalasetu -g jalasetu "$DATA"
+
+  say "3. Python environment (this takes a few minutes on a Raspberry Pi)"
+  [ -x "$OPT/venv/bin/python" ] || python3 -m venv "$OPT/venv"
+  "$OPT/venv/bin/pip" install -q --upgrade pip
+  "$OPT/venv/bin/pip" install -q -r "$SRC/requirements.txt"
+  # replace the code completely, so that no file of an older version stays behind
+  rm -rf "$OPT/bridge"
+  install -d -m 755 "$OPT/bridge"
+  install -m 644 "$SRC"/../bridge/*.py "$OPT/bridge/"
+
+  say "4. Settings"
+  if [ -f "$ENVF" ]; then echo "kept: $ENVF"
+  else install -m 640 -o root -g jalasetu "$SRC/jalasetu.example.env" "$ENVF"; echo "created: $ENVF"; fi
+  save_answers
+
+  setup_rnsd "$state"
+
+  say "6. Bridge"
+  if [ -z "$(setting MESHTASTIC)$(setting MESHCORE)" ]; then
+    echo "No radio configured, the bridge is not started."
+    echo "Set MESHTASTIC and/or MESHCORE in $ENVF, then run 'install' again."
+  elif run_channels $CREATE; then
+    say "7. Starting the bridge"
+    start_bridge
+  else
+    echo "The bridge is not started. Fix the error above and run 'install' again."
+  fi
+
+  say "Result"
   runuser -u jalasetu -- "$OPT/venv/bin/rnstatus" --config "$RETI"
   echo
   echo "Done. Settings: $ENVF   Reticulum: $RETI/config"
 }
 
+do_channels() {
+  [ -x "$OPT/venv/bin/python" ] || die "Run 'install' first."
+  local rc=0
+  run_channels "$@" || rc=$?
+  if [ "$rc" = 0 ] && [ "${1:-}" != --show ]; then start_bridge
+  elif [ -f "$BRIDGE_UNIT" ]; then systemctl start jalasetu.service || true
+  fi
+  return "$rc"
+}
+
 do_uninstall() {
+  if [ -f "$BRIDGE_UNIT" ] && grep -q "$MARK" "$BRIDGE_UNIT"; then
+    say "Removing the bridge service"
+    systemctl disable --now jalasetu.service || true
+    rm -f "$BRIDGE_UNIT"
+    systemctl daemon-reload
+  fi
   if [ "$(rnsd_state)" = ours ]; then
     say "Removing the rnsd service"
     systemctl disable --now rnsd.service || true
@@ -254,8 +359,9 @@ do_uninstall() {
 }
 
 case "${1:-}" in
-  check|install|uninstall) ;;
-  *) sed -n '2,6p' "$0"; exit 2 ;;
+  check|install|channels|uninstall) ;;
+  *) sed -n '2,9p' "$0"; exit 2 ;;
 esac
 [ "$(id -u)" = 0 ] || die "Please run with sudo."
-"do_$1"
+command=$1; shift
+"do_$command" "$@"

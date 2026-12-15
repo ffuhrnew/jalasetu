@@ -1,0 +1,63 @@
+"""Start the bridge. Run by the jalasetu.service unit."""
+import logging
+import signal
+import sys
+import threading
+
+from router import Router
+from settings import DATA, Settings, load_channels
+
+EXIT_NOT_CONFIGURED = 78  # the service unit does not restart on this
+
+log = logging.getLogger("jalasetu")
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    settings = Settings()
+    channels = load_channels()
+
+    wanted = {name: device for name, device in
+              (("meshtastic", settings.meshtastic), ("meshcore", settings.meshcore)) if device}
+    if not wanted:
+        log.error("no radio configured: set MESHTASTIC and/or MESHCORE in jalasetu.env")
+        return EXIT_NOT_CONFIGURED
+    # Never guess a channel: without one the bridge could end up on a public one.
+    missing = [name for name in wanted if not channels.get(name, {}).get("index")]
+    if missing:
+        log.error("no bridge channel for %s: run 'sudo ./install/install.sh channels'", ", ".join(missing))
+        return EXIT_NOT_CONFIGURED
+
+    router = Router()
+    radios = []
+    if "meshtastic" in wanted:
+        from meshtastic_link import MeshtasticLink
+        radios.append(MeshtasticLink(wanted["meshtastic"], channels["meshtastic"]["index"],
+                                     channels["meshtastic"]["name"], router.receive, router.guard))
+    if "meshcore" in wanted:
+        from meshcore_link import MeshCoreLink
+        radios.append(MeshCoreLink(wanted["meshcore"], channels["meshcore"]["index"],
+                                   channels["meshcore"]["name"], router.receive, router.guard))
+
+    from lxmf_link import LxmfLink
+    lxmf = LxmfLink(settings, DATA, router.receive)
+
+    router.sides = {radio.name: radio for radio in radios}
+    router.sides["lxmf"] = lxmf
+    router.start()
+    for radio in radios:
+        radio.start()
+    lxmf.start()
+    log.info("bridge '%s' running, LXMF address %s", settings.name, lxmf.address)
+
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGINT, lambda *_: stop.set())
+    stop.wait()
+    for radio in radios:
+        radio.stop()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

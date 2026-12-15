@@ -1,0 +1,32 @@
+# The bridge itself. It is a client of rnsd and starts only after it.
+[Unit]
+Description=Jalasetu bridge (installed by jalasetu)
+Requires=rnsd.service
+After=rnsd.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jalasetu
+Group=jalasetu
+# dialout: radios connected over USB
+SupplementaryGroups=dialout
+Environment=HOME=/var/lib/jalasetu
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/jalasetu/venv/bin/python /opt/jalasetu/bridge/main.py
+Restart=always
+RestartSec=10
+TimeoutStopSec=20
+# 78 = not configured; restarting would not help
+RestartPreventExitStatus=78
+# the bridge handles text from strangers, so it gets as little as possible
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+# /etc/reticulum: the Reticulum client library keeps its cache there
+ReadWritePaths=/var/lib/jalasetu /etc/reticulum
+
+[Install]
+WantedBy=multi-user.target

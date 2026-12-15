@@ -1,0 +1,109 @@
+"""MeshCore side of the bridge (companion radio), over network (TCP) or USB.
+
+Only messages on the bridge's own channel are passed on. The public channel and
+direct messages stay where they are.
+
+The MeshCore library is asynchronous, so it gets its own event loop thread.
+"""
+import asyncio
+import threading
+
+from meshcore import EventType, MeshCore
+
+from messages import clean_name
+from radio import Radio
+
+POLL = 15   # seconds; also fetch messages regularly, the "message waiting" notice can get lost
+RETRY = 15  # seconds between connection attempts
+
+
+async def open_companion(device, timeout=20):
+    """Connect to the companion radio; returns None if it does not answer."""
+    kind, address, port = device
+    if kind == "tcp":
+        return await MeshCore.create_tcp(address, port, default_timeout=timeout)
+    return await MeshCore.create_serial(address, default_timeout=timeout)
+
+
+class MeshCoreLink(Radio):
+    name = "meshcore"
+    limit = 130
+
+    def __init__(self, device, channel, channel_name, on_message, loop_guard):
+        super().__init__(channel, on_message, loop_guard)
+        self.device = device
+        self.channel_name = channel_name
+        self._mc = None
+        self._loop = asyncio.new_event_loop()
+
+    def start(self):
+        threading.Thread(target=self._run, daemon=True, name="meshcore-loop").start()
+        super().start()
+
+    def _run(self):
+        asyncio.set_event_loop(self._loop)
+        self._loop.run_until_complete(self._keep_connected())
+
+    async def _keep_connected(self):
+        failures = 0
+        while not self._stopping.is_set():
+            try:
+                if self._mc is None or not self._mc.is_connected or failures >= 3:
+                    await self._close()
+                    failures = 0
+                    self._mc = await open_companion(self.device)
+                    if self._mc is None:
+                        self.log.warning("not reachable (is another program connected to it?)")
+                    else:
+                        self._mc.subscribe(EventType.CHANNEL_MSG_RECV, self._on_channel_message)
+                        await self._mc.start_auto_message_fetching()
+                        self.log.info("connected, channel %s", self.channel)
+                else:
+                    failures = 0 if await self._fetch() else failures + 1
+            except Exception as error:
+                self.log.warning("connection problem: %s", error)
+                failures += 1
+            await asyncio.sleep(POLL if self._mc else RETRY)
+        await self._close()
+
+    async def _fetch(self):
+        """Drain waiting messages. False means the radio did not answer."""
+        for _ in range(20):
+            result = await self._mc.commands.get_msg(timeout=10)
+            if result.type == EventType.ERROR:
+                return False
+            if result.type not in (EventType.CHANNEL_MSG_RECV, EventType.CONTACT_MSG_RECV):
+                break
+        return True
+
+    async def _on_channel_message(self, event):
+        try:
+            if event.payload.get("channel_idx") != self.channel:
+                return
+            text = event.payload.get("text", "")
+            # channel messages arrive as "Name of sender: text"
+            sender, separator, body = text.partition(": ")
+            if not separator:
+                sender, body = "unknown", text
+            if body:
+                self._on_message("meshcore", self.channel_name, clean_name(sender), body)
+        except Exception as error:
+            self.log.error("could not handle a message: %s", error)
+
+    def transmit(self, text):
+        if self._mc is None or not self._mc.is_connected:
+            return False
+        future = asyncio.run_coroutine_threadsafe(
+            self._mc.commands.send_chan_msg(self.channel, text), self._loop)
+        result = future.result(timeout=30)
+        if result.type == EventType.ERROR:
+            raise RuntimeError(f"radio refused the message: {result.payload}")
+        return True
+
+    async def _close(self):
+        mc, self._mc = self._mc, None
+        if mc is not None:
+            try:
+                await mc.disconnect()
+            except Exception:
+                pass
