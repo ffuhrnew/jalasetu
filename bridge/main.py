@@ -1,4 +1,5 @@
 """Start the bridge. Run by the jalasetu.service unit."""
+import base64
 import logging
 import signal
 import sys
@@ -53,8 +54,10 @@ def main():
     radios = []
     if "meshtastic" in wanted:
         from meshtastic_link import MeshtasticLink
+        key = channels["meshtastic"].get("key")
         radios.append(MeshtasticLink(wanted["meshtastic"], channels["meshtastic"]["index"],
-                                     channels["meshtastic"]["name"], router.receive, router.guard))
+                                     channels["meshtastic"]["name"], router.receive, router.guard,
+                                     key=base64.b64decode(key) if key else None))
     if "meshcore" in wanted:
         from meshcore_link import MeshCoreLink
         radios.append(MeshCoreLink(wanted["meshcore"], channels["meshcore"]["index"],

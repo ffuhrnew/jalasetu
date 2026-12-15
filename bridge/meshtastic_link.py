@@ -27,10 +27,12 @@ class MeshtasticLink(Radio):
     name = "meshtastic"
     limit = 200
 
-    def __init__(self, device, channel, channel_name, on_message, loop_guard):
+    def __init__(self, device, channel, channel_name, on_message, loop_guard, key=None):
         super().__init__(channel, on_message, loop_guard)
         self.device = device
         self.channel_name = channel_name
+        self.key = key   # bytes; the key the channel must have on the radio
+        self.channel_ok = False
         self._iface = None
         self._lost = threading.Event()
 
@@ -47,10 +49,31 @@ class MeshtasticLink(Radio):
                 self._lost.clear()
                 try:
                     self._iface = open_interface(self.device)
-                    self.log.info("connected, channel %s", self.channel)
+                    self._check_channel(self._iface)
                 except BaseException as error:  # the library may call sys.exit()
                     self.log.warning("not reachable: %s", error)
             self._stopping.wait(RETRY)
+
+    def _check_channel(self, iface):
+        """Find our channel on THIS radio by name and key. The slot is whatever the radio says:
+        a different radio has its channels in other slots, and sending on the stored slot would
+        put the messages on a foreign channel. If the channel is not there, stay silent."""
+        from meshtastic.protobuf import channel_pb2
+        self.channel_ok = False
+        channel = iface.localNode.getChannelByName(self.channel_name)
+        if channel is None or channel.role == channel_pb2.Channel.Role.DISABLED or channel.index == 0:
+            self.log.error("the radio has no channel '%s': not forwarding. Run: install.sh channels --create",
+                           self.channel_name)
+        elif self.key and bytes(channel.settings.psk) != self.key:
+            self.log.error("channel '%s' on the radio has another key than the bridge knows: not forwarding. "
+                           "Run: install.sh channels", self.channel_name)
+        else:
+            if channel.index != self.channel:
+                self.log.info("channel '%s' is in slot %s on this radio (stored: %s)",
+                              self.channel_name, channel.index, self.channel)
+            self.channel = channel.index
+            self.channel_ok = True
+            self.log.info("connected, channel '%s' in slot %s", self.channel_name, self.channel)
 
     def _on_lost(self, interface):
         if interface is self._iface:
@@ -60,7 +83,7 @@ class MeshtasticLink(Radio):
     def _on_receive(self, packet, interface):
         try:
             # "channel" is left out by the protocol when it is 0
-            if packet.get("channel", 0) != self.channel or packet.get("toId") != "^all":
+            if not self.channel_ok or packet.get("channel", 0) != self.channel or packet.get("toId") != "^all":
                 return
             text = packet.get("decoded", {}).get("text", "")
             if not text:
@@ -74,7 +97,7 @@ class MeshtasticLink(Radio):
 
     def transmit(self, text):
         iface = self._iface
-        if iface is None or self._lost.is_set():
+        if iface is None or self._lost.is_set() or not self.channel_ok:
             return False
         try:
             iface.sendText(text=text, wantAck=False, channelIndex=self.channel)
@@ -88,6 +111,7 @@ class MeshtasticLink(Radio):
 
     def info(self):
         data = super().info()
+        data["channel_ok"] = self.channel_ok
         nodes = []
         try:
             for node in list((getattr(self._iface, "nodes", None) or {}).values()):
