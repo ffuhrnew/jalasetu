@@ -212,7 +212,8 @@ function render(d) {
   nodes.sort((a, b) => (b.heard || 0) - (a.heard || 0));
   clear($("nodes")).appendChild(table(["", "Name", "Short", "ID", "SNR", "Hops", "Heard"],
     nodes.slice(0, 100).map(n => [
-      n.id ? dmButton("meshtastic", n.id, n.long || n.short || n.id) : "", n.long, n.short, n.id,
+      n.id && !n.this_radio ? dmButton("meshtastic", n.id, n.long || n.short || n.id) : "",
+      n.long + (n.this_radio ? " (this radio)" : ""), n.short, n.id,
       n.snr === null || n.snr === undefined ? "-" : n.snr + " dB",
       n.hops === null || n.hops === undefined ? "-" : n.hops, ago(n.heard, now)]),
     "No nodes known."));

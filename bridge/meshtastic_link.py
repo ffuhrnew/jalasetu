@@ -123,9 +123,13 @@ class MeshtasticLink(Radio):
         data["channel_ok"] = self.channel_ok
         nodes = []
         try:
+            own = (self._iface.getMyNodeInfo().get("user") or {}).get("id")
+        except Exception:
+            own = None
+        try:
             for node in list((getattr(self._iface, "nodes", None) or {}).values()):
                 user = node.get("user") or {}
-                nodes.append({"id": user.get("id", ""), "short": user.get("shortName", ""),
+                nodes.append({"id": user.get("id", ""), "this_radio": bool(own) and user.get("id") == own, "short": user.get("shortName", ""),
                               "long": user.get("longName", ""), "snr": node.get("snr"),
                               "heard": node.get("lastHeard"), "hops": node.get("hopsAway")})
         except Exception:  # the library changes this list while we read it
