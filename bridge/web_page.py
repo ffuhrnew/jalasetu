@@ -134,6 +134,7 @@ function render(d) {
     const r = d.radios[k], title = k === "meshtastic" ? "Meshtastic" : "MeshCore";
     radios.appendChild(row(title, r.connected ? "connected" : "not connected", r.connected ? "ok" : "bad"));
     radios.appendChild(row("↳ channel", r.channel + " (slot " + r.slot + ")"));
+    if (r.channel_ok === false) radios.appendChild(row("↳ channel on the radio", "missing or other name", "bad"));
     if (r.radio_name) radios.appendChild(row("↳ radio name", r.radio_name));
     radios.appendChild(row("↳ sent / failed / dropped", r.sent + " / " + r.failed + " / " + r.dropped));
     radios.appendChild(row("↳ last sent", ago(r.last_sent, now)));

@@ -34,6 +34,7 @@ class MeshCoreLink(Radio):
         self.device = device
         self.channel_name = channel_name
         self._mc = None
+        self.channel_ok = False   # the radio really has our channel in our slot
         self._loop = asyncio.new_event_loop()
 
     def start(self):
@@ -57,7 +58,7 @@ class MeshCoreLink(Radio):
                     else:
                         self._mc.subscribe(EventType.CHANNEL_MSG_RECV, self._on_channel_message)
                         await self._mc.start_auto_message_fetching()
-                        self.log.info("connected, channel %s", self.channel)
+                        await self._check_channel()
                 else:
                     failures = 0 if await self._fetch() else failures + 1
             except Exception as error:
@@ -65,6 +66,23 @@ class MeshCoreLink(Radio):
                 failures += 1
             await asyncio.sleep(POLL if self._mc else RETRY)
         await self._close()
+
+    async def _check_channel(self):
+        """Slot and name must match. Otherwise the bridge would send on, and forward from,
+        a channel that is not its own (maybe the public one), so it stays silent instead."""
+        found = None
+        try:
+            result = await self._mc.commands.get_channel(self.channel)
+            if result.type == EventType.CHANNEL_INFO:
+                found = result.payload.get("channel_name") or ""
+        except Exception as error:
+            self.log.warning("could not read channel %s: %s", self.channel, error)
+        self.channel_ok = found == self.channel_name
+        if self.channel_ok:
+            self.log.info("connected, channel %s", self.channel)
+        else:
+            self.log.error("channel %s on the radio is %r, not %r: not forwarding. "
+                           "Run: install.sh channels --create", self.channel, found, self.channel_name)
 
     async def _fetch(self):
         """Drain waiting messages. False means the radio did not answer."""
@@ -78,7 +96,7 @@ class MeshCoreLink(Radio):
 
     async def _on_channel_message(self, event):
         try:
-            if event.payload.get("channel_idx") != self.channel:
+            if event.payload.get("channel_idx") != self.channel or not self.channel_ok:
                 return
             text = event.payload.get("text", "")
             # channel messages arrive as "Name of sender: text"
@@ -96,13 +114,14 @@ class MeshCoreLink(Radio):
     def info(self):
         data = super().info()
         try:
+            data["channel_ok"] = self.channel_ok
             data["radio_name"] = (self._mc.self_info or {}).get("name", "")
         except Exception:
             pass
         return data
 
     def transmit(self, text):
-        if self._mc is None or not self._mc.is_connected:
+        if self._mc is None or not self._mc.is_connected or not self.channel_ok:
             return False
         future = asyncio.run_coroutine_threadsafe(
             self._mc.commands.send_chan_msg(self.channel, text), self._loop)
