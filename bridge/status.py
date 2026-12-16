@@ -11,6 +11,8 @@ import socket
 import time
 from importlib import metadata
 
+from version import __version__
+
 PACKAGES = ("rns", "lxmf", "meshtastic", "meshcore")
 
 
@@ -20,7 +22,7 @@ def _read(path):
 
 
 def versions():
-    result = {"python": platform.python_version()}
+    result = {"jalasetu": __version__, "python": platform.python_version()}
     for name in PACKAGES:
         try:
             result[name] = metadata.version(name)
