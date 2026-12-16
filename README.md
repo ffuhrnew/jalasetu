@@ -49,9 +49,9 @@ Only the bridge's own channel is passed on: the public channels and direct messa
 
 ## Web page
 
-The bridge serves a page with its state: radios, Reticulum interfaces, LXMF subscribers, the last messages, the Meshtastic nodes it knows, and the machine (load, memory, temperature, disk). It works on a phone, too.
+The bridge serves a page with its state: radios, Reticulum interfaces, LXMF subscribers, the last messages, the Meshtastic nodes and MeshCore contacts it knows, and the machine (load, memory, temperature, disk). It works on a phone, too.
 
-`install` sets a random password and prints the address at the end, for example `http://<ip>:8090`. Any user name works. Settings `WEB_PORT` (0 = off), `WEB_BIND` and `WEB_PASSWORD` are in `/etc/jalasetu/jalasetu.env`; without a password the page stays off. There is one form to send a message to the channels (Meshtastic, MeshCore, LXMF subscribers or all), limited to 10 messages per minute and marked `[WEB]` on the radios. Nothing else can be changed from the page. The password travels unencrypted, so use the page inside your own network only.
+`install` sets a random password and prints the address at the end, for example `http://<ip>:8090`. Any user name works. Settings `WEB_PORT` (0 = off), `WEB_BIND` and `WEB_PASSWORD` are in `/etc/jalasetu/jalasetu.env`; without a password the page stays off. There is one form to send a message to the channels (Meshtastic, MeshCore, LXMF subscribers or all), limited to 10 messages per minute and marked `[WEB]` on the radios. Each known Meshtastic node, MeshCore client or room and LXMF subscriber has a DM button for a direct message (replies are not shown on the page). Nothing else can be changed from the page. The password travels unencrypted, so use the page inside your own network only.
 
 ## samvada next to it (optional)
 

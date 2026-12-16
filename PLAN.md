@@ -22,7 +22,8 @@
 
 ## 3. Web interface
 
-- [x] state of services, radios and links (read only, with a password)
+- [x] state of services, radios and links, with a password
+- [x] send to the channels and direct messages to known nodes, contacts and subscribers
 - [ ] change settings without editing files by hand
 - [ ] login before anything can be changed
 
