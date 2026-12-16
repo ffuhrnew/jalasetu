@@ -9,7 +9,6 @@
 - [x] dependent services start only when the shared instance is open
 - [x] repeatable, with a check step before
 - [ ] rollback after a failed update
-- [ ] take over identities of older `taranda` installations
 
 ## 2. Bridge
 
