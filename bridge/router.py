@@ -17,8 +17,9 @@ TAGS = {"meshtastic": "MT", "meshcore": "MC"}
 
 
 class Router:
-    def __init__(self):
+    def __init__(self, mailer=None):
         self.guard = LoopGuard()
+        self.mailer = mailer
         self.sides = {}  # "meshtastic" / "meshcore" / "lxmf" -> object with send()
         self._queue = queue.Queue(maxsize=200)
         # what the web page shows: the last messages and some counters
@@ -73,7 +74,33 @@ class Router:
         with self._lock:
             return list(self._history)
 
+    def _mail(self, source, sender, text):
+        """A mail command is not passed on: it is answered where it came from.
+        Sending can take seconds, so it runs on its own thread."""
+        self.counts["mail"] += 1
+        with self._lock:
+            self._history.append({"time": int(time.time()), "from": source, "channel": "",
+                                  "sender": sender[:8] if source == "lxmf" else sender,
+                                  "text": "(mail command)", "to": []})
+        threading.Thread(target=self._mail_worker, args=(source, sender, text),
+                         daemon=True, name="mail").start()
+
+    def _mail_worker(self, source, sender, text):
+        try:
+            answer = self.mailer.handle(text, source)
+            side = self.sides.get(source)
+            if side is None:
+                return
+            if source == "lxmf":
+                side.send_dm(sender, answer)
+            else:
+                side.send(answer)
+        except Exception:
+            log.exception("could not answer a mail command")
+
     def route(self, source, channel, sender, text):
+        if self.mailer is not None and self.mailer.is_command(text):
+            return self._mail(source, sender, text)
         if source == "lxmf":
             outgoing = f"[RNS] {text}"
             # an LXMF text may already carry tags (another bridge forwarding)

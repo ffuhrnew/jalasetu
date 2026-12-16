@@ -8,6 +8,8 @@ import json
 import os
 import re
 
+from mail import address_list
+
 ETC = os.environ.get("JALASETU_ETC", "/etc/jalasetu")
 DATA = os.environ.get("JALASETU_DATA", "/var/lib/jalasetu")
 ENV_FILE = os.path.join(ETC, "jalasetu.env")
@@ -85,3 +87,11 @@ class Settings:
         self.web_port = int(env.get("WEB_PORT") or 8090)
         self.web_bind = env.get("WEB_BIND") or "0.0.0.0"
         self.web_password = env.get("WEB_PASSWORD") or ""
+        # Mail by text command: off unless server, login and at least one allowed recipient are set.
+        self.smtp_server = env.get("SMTP_SERVER") or ""
+        self.smtp_port = int(env.get("SMTP_PORT") or 587)
+        self.smtp_user = env.get("SMTP_USER") or ""
+        self.smtp_password = env.get("SMTP_PASS") or ""
+        self.mail_from = env.get("MAIL_FROM") or ""
+        self.mail_allowed = address_list(env.get("MAIL_ALLOWED"))
+        self.mail_per_hour = max(1, int(env.get("MAIL_PER_HOUR") or 5))

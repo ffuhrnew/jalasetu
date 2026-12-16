@@ -16,7 +16,8 @@
 - [x] port the code step by step, free of personal values
 - [x] example settings instead of real ones
 - [x] test with real radios
-- [ ] text commands (wiki and web lookup, e-mail) of the earlier bridges
+- [x] e-mail by text command (`#SEND#MAIL#`, off by default, recipient list, rate limit)
+- [ ] text commands for wiki and web lookup (`#GET#`) of the earlier bridges
 - [ ] work with an rnsd that belongs to another user
 
 ## 3. Web interface

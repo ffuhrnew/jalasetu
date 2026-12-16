@@ -5,6 +5,7 @@ import signal
 import sys
 import threading
 
+from mail import Mailer
 from router import Router
 from settings import DATA, Settings, load_channels
 
@@ -50,7 +51,9 @@ def main():
         log.error("no bridge channel for %s: run 'sudo ./install/install.sh channels'", ", ".join(missing))
         return EXIT_NOT_CONFIGURED
 
-    router = Router()
+    router = Router(Mailer(settings.smtp_server, settings.smtp_port, settings.smtp_user,
+                           settings.smtp_password, settings.mail_from, settings.mail_allowed,
+                           settings.mail_per_hour))
     radios = []
     if "meshtastic" in wanted:
         from meshtastic_link import MeshtasticLink

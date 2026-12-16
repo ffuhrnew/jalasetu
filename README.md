@@ -53,6 +53,20 @@ The bridge serves a page with its state: radios, Reticulum interfaces, LXMF subs
 
 `install` sets a random password and prints the address at the end, for example `http://<ip>:8090`. Any user name works. Settings `WEB_PORT` (0 = off), `WEB_BIND` and `WEB_PASSWORD` are in `/etc/jalasetu/jalasetu.env`; without a password the page stays off. There is one form to send a message to the channels (Meshtastic, MeshCore, LXMF subscribers or all), limited to 10 messages per minute and marked `[WEB]` on the radios. Each known Meshtastic node, MeshCore client or room and LXMF subscriber has a DM button for a direct message (replies are not shown on the page). Nothing else can be changed from the page. The password travels unencrypted, so use the page inside your own network only.
 
+## Mail by text command
+
+A text to the bridge, from a radio or over LXMF, can send an e-mail:
+
+```
+#SEND#MAIL#someone@example.org#Subject#Text of the message
+```
+
+It is **off** until `SMTP_SERVER`, `SMTP_USER`, `SMTP_PASS` and `MAIL_ALLOWED` are set in `jalasetu.env`. Mail goes only to the addresses in `MAIL_ALLOWED` and at most `MAIL_PER_HOUR` (default 5) per hour, because the radio side is not authenticated: everybody who knows the channel key can write. The command is answered where it came from (`[MAIL] sent`, `recipient not allowed`, `limit reached`, `failed, see the log`) and is not passed on to the other networks. Set it up on **one** bridge only: two bridges on the same channel would both send the mail.
+
+## Behind Caddy (HTTPS)
+
+The web page uses a password that travels unencrypted. Put a reverse proxy with HTTPS in front, for example Caddy on another machine of your network, and let the bridge listen on the local network only. [install/Caddyfile.example](install/Caddyfile.example) shows the entries for the web page and for samvada, including a prepared (switched off) login for samvada.
+
 ## samvada next to it (optional)
 
 [samvada](https://github.com/ffuhrnew/samvada) is a Reticulum/LXMF client with a web UI. On a machine installed with jalasetu:

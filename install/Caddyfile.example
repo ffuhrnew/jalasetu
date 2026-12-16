@@ -1,0 +1,22 @@
+# Example entries for Caddy on another machine of your network (names are placeholders).
+# The bridge keeps listening on its own port; Caddy adds HTTPS in front of it.
+# The certificate comes from your usual Caddy setup (for example a DNS challenge).
+
+# The web page of the bridge (jalasetu, port 8090). It has its own password.
+js.example.org {
+	# import your tls snippet here
+	reverse_proxy 192.0.2.44:8090
+}
+
+# samvada (port 8000), reached with its access token.
+samvada.example.org {
+	# import your tls snippet here
+
+	# Prepared login in front of samvada, NOT active. To switch it on, remove the
+	# comment signs and put in a password hash made with:  caddy hash-password
+	#basic_auth {
+	#	someuser <hash from caddy hash-password>
+	#}
+
+	reverse_proxy 192.0.2.44:8000
+}
