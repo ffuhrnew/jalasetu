@@ -1,9 +1,11 @@
 # Pinned on purpose, so that every machine runs the same, tested combination.
 #
-# Same Reticulum version as samvada, which is built on rns 1.6.2.
-# It enforces network stamps: nodes older than 1.6.1 have to be updated.
-rns==1.6.2
-lxmf==1.3.2
+# Same Reticulum version as samvada 0.1.1 (rns 1.6.1, lxmf 1.3.1).
+# Do not raise this to 1.6.2 or newer yet: from 1.6.2 on Reticulum drops announces, path requests and link requests
+# without a proof-of-work stamp, and the microReticulum nodes cannot create stamps, so they would become invisible.
+# lxmf 1.3.2 needs rns 1.6.2, so lxmf stays on 1.3.1 as well.
+rns==1.6.1
+lxmf==1.3.1
 # Radio libraries used by the bridge.
 meshtastic==2.7.11
 meshcore==2.3.9.1

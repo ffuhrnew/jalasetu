@@ -15,10 +15,10 @@ set -euo pipefail
 umask 022
 
 RELEASE=https://github.com/ffuhrnew
-VERSION=0.1.0
-SHA_arm64=25b43d2258a700b46b8e155d82826f69cb1e5c82150a9b2e455d2eb9d0b3c226
-SHA_amd64=c5bfa97b7745779529f46ede04e09cfbbb346878054ab6ba6d9873bd6273fced
-SHA_web=29043685a831a48c234ef7844e7115d6e20868c8573576e83e80e4fb556c98f7
+VERSION=0.1.1
+SHA_arm64=4bc975465ce39198b11cc50b23cc73c7be8e612600390b7553032195b49ab121
+SHA_amd64=a653ddd9aae08801b3913cb8daa4b3550c057377b6b40f24eccae1286657a92e
+SHA_web=d68eae94a72ce18d778b6cb7ef469c51961aae7d3220633723d4d77df1e4cae2
 
 RETI=/etc/reticulum
 BASE=/opt/samvada
@@ -61,7 +61,7 @@ do_check() {
   if [ -s "$RETI/storage/transport_identity" ]; then ok "identity of rnsd found"
   else bad "no $RETI/storage/transport_identity"; fi
   local v; v=$(/opt/jalasetu/venv/bin/python -c 'import RNS; print(RNS.__version__)' 2>/dev/null || true)
-  if [ "$v" = 1.6.2 ]; then ok "Reticulum $v"
+  if [ "$v" = 1.6.1 ]; then ok "Reticulum $v"
   else bad "rnsd runs Reticulum ${v:-unknown}, run 'sudo ./install/install.sh install' first"; fi
   if systemctl is-active --quiet samvada; then ok "samvada is already running (will be updated)"
   elif [ -n "$(ss -tlnH 'sport = :8000')" ]; then bad "port 8000 is used by another program"
