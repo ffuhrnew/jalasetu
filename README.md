@@ -33,6 +33,8 @@ sudo ./install/install.sh check      # look only
 sudo ./install/install.sh install    # safe to run again
 ```
 
+On a Raspberry Pi Zero 2 W with USB radios, read [docs/raspberry-pi-zero-2-w.md](docs/raspberry-pi-zero-2-w.md) first.
+
 If an RNode is plugged in, `install` asks for it and for the radio values before it starts. Use the values of the other LoRa nodes you want to reach. Later changes go into `/etc/reticulum/config`, followed by `sudo systemctl restart rnsd`.
 
 `sudo ./install/install.sh uninstall` removes program and service. Settings and identities are kept.

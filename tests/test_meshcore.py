@@ -2,8 +2,10 @@
 import asyncio
 import os
 import sys
+import time
 import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "bridge"))
 
@@ -58,6 +60,26 @@ class ChannelCheckTest(unittest.TestCase):
     def test_empty_slot_or_error(self):
         self.assertFalse(self.link("").channel_ok)
         self.assertFalse(self.link(None).channel_ok)
+
+
+@unittest.skipIf(meshcore_link is None, "meshcore is not installed")
+class BootWaitTest(unittest.TestCase):
+    def test_first_command_waits_for_the_board(self):
+        opened, sent = [], []
+
+        async def open_port(cx, timeout=10.0):
+            opened.append(time.monotonic())
+            return cx.port
+
+        async def send(cx, data):
+            sent.append(time.monotonic())   # nobody answers
+
+        serial = meshcore_link.SerialConnection
+        with mock.patch.object(meshcore_link, "BOOT_WAIT", 0.5), \
+                mock.patch.object(serial, "connect", open_port), mock.patch.object(serial, "send", send):
+            result = asyncio.run(meshcore_link.open_companion(("serial", "/dev/null", None), timeout=0.2))
+        self.assertIsNone(result)
+        self.assertGreaterEqual(sent[0] - opened[0], 0.49)
 
 
 if __name__ == "__main__":

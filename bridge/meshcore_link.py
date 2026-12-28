@@ -9,12 +9,24 @@ import asyncio
 import threading
 
 from meshcore import EventType, MeshCore
+from meshcore.serial_cx import SerialConnection
 
 from messages import clean_name
 from radio import Radio
 
 POLL = 15   # seconds; also fetch messages regularly, the "message waiting" notice can get lost
 RETRY = 15  # seconds between connection attempts
+BOOT_WAIT = 5  # seconds a board may need after its USB port was opened
+
+
+class _SerialAfterBoot(SerialConnection):
+    """Opening the port resets ESP32-S3 boards with native USB. Without a pause the
+    first command reaches a board that is still booting, and no answer ever comes."""
+
+    async def connect(self, *args, **kwargs):
+        result = await super().connect(*args, **kwargs)
+        await asyncio.sleep(BOOT_WAIT)
+        return result
 
 
 async def open_companion(device, timeout=20):
@@ -22,7 +34,11 @@ async def open_companion(device, timeout=20):
     kind, address, port = device
     if kind == "tcp":
         return await MeshCore.create_tcp(address, port, default_timeout=timeout)
-    return await MeshCore.create_serial(address, default_timeout=timeout)
+    mc = MeshCore(_SerialAfterBoot(address, 115200), default_timeout=timeout)
+    if await mc.connect() is None:
+        await mc.disconnect()
+        return None
+    return mc
 
 
 class MeshCoreLink(Radio):
